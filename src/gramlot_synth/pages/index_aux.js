@@ -69,7 +69,12 @@ function parseMidi(buffer) {
                 offset += size;
                 continue;
             }
-            if (status === 0xf0 || status === 0xf7) { offset += variable(); continue; }
+            if (status === 0xf0 || status === 0xf7) {
+                // `variable()` moves `offset`: read the length first, then skip the data.
+                const size = variable();
+                offset += size;
+                continue;
+            }
             const kind = status & 0xf0, channel = status & 0x0f;
             const first = data.getUint8(offset++);
             const second = kind === 0xc0 || kind === 0xd0 ? 0 : data.getUint8(offset++);
