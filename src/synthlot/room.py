@@ -440,6 +440,9 @@ class Room(PageStore):
                 raise ValueError(f"Event {index}: unknown keys {', '.join(sorted(unknown))}")
             at = checked(f"event {index} at", event.get("at"), (0, beats - 0.001))
             length = checked(f"event {index} length", event.get("length"), (0.01, beats))
+            if at + length > beats:
+                raise ValueError(f"Event {index} ends at beat {at + length:g}, after the end of the loop at beat "
+                                 f"{beats:g}: shorten it or set a longer loop with set_recorder")
             notes = event.get("notes")
             if not isinstance(notes, list) or not notes:
                 raise ValueError(f"Event {index}: notes must be a nonempty list")

@@ -178,6 +178,11 @@ class Page(BasePage):
     # -- endpoints ----------------------------------------------------------------------------------
 
     @endpoint
+    def stop_assistant(self, **kwargs):
+        """Stop the turn of the assistant before its next step."""
+        self.store.assistant.stop()
+
+    @endpoint
     def add_instrument(self, **kwargs):
         """A new instrument for this page; the answer is its ID, which takes the focus."""
         return self.store.add_instrument()
@@ -259,6 +264,11 @@ class Page(BasePage):
         # The status line: what the assistant does while its turn runs. The thread writes the feedback.
         chat.toolbar.span("^.conversation.feedback", class_="gramlot-chat-status chat-status", role="status",
                           aria_live="polite")
+        # Stop shows while a turn runs: the assistant stops before its next step.
+        stop = self.icon_bar(chat.toolbar.div(hidden="^assistant.busy:=!{}", class_="stop-command"),
+                             "Assistant commands", size=BAR_ICON_SIZE)
+        stop.menuline(caption="Stop the assistant", icon="stop", action="this.SET('ui.stopAssistant', Date.now())")
+        chat.toolbar.dataRpc("stop_assistant", fired="^ui.stopAssistant", _if="fired")
 
     def number_field(self, parent, value, label, minimum, maximum):
         """A whole-number field with its label on the left, for a value with few steps."""

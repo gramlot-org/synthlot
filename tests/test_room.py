@@ -183,7 +183,8 @@ def test_tracks(room):
     for wrong, message in [({"at": 8, "length": 1, "notes": ["C3"]}, "at"),
                            ({"at": 0, "length": 0, "notes": ["C3"]}, "length"),
                            ({"at": 0, "length": 1, "notes": []}, "notes"),
-                           ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown")]:
+                           ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown"),
+                           ({"at": 6, "length": 4, "notes": ["C3"]}, "after the end of the loop")]:
         with pytest.raises(ValueError, match=message):
             room.set_track("t2", [wrong])
     room.set_track("t1", [], sound="Drawbar Organ")
