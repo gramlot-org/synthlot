@@ -2,6 +2,8 @@
  * Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
 import {Bag, chatRender, chatSend, chatCompleted, chatReset, chatResize, chatPickAttachments, chatRenderAttachments,
     chatRemoveAttachment} from '@gramlot/gramlot';
+// The namespace gives chatDraftKey, which Gramlot 0.4.0 does not export: a named import would stop the page there.
+import * as gramlotCore from '@gramlot/gramlot';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 // 8192 samples: about 186 ms, enough for three periods of the lowest notes and fine harmonic bins.
@@ -684,6 +686,8 @@ export class Logic {
     chatRemoveAttachment(node) { return chatRemoveAttachment(this.page, node); }
     chatRender(node, params) { return chatRender(this.page, node, params); }
     chatSend(node) { return chatSend(this.page, node); }
+    // Enter sends the draft. Only the ChatPane of a Gramlot that has chatDraftKey calls it.
+    chatDraftKey(node, event) { return gramlotCore.chatDraftKey(this.page, node, event); }
     chatCompleted(node, params) { return chatCompleted(this.page, node, params); }
     chatReset(node) { return chatReset(this.page, node); }
 
