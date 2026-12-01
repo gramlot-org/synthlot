@@ -297,7 +297,9 @@ class Page(BasePage):
         volume.span("Vol")
         volume.horizontalSlider(value="^.volume", min=0, max=100, step=1, live=True, thin=True,
                                 aria_label="Master volume")
-        scopes = self.icon_bar(master, "Master commands", size=BAR_ICON_SIZE, count=len(SCOPES))
+        # The scope palettes open beside the panels: a narrow screen has no room for them and hides their icons.
+        scopes = self.icon_bar(master.div(class_="scope-commands"), "Master commands", size=BAR_ICON_SIZE,
+                               count=len(SCOPES))
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")

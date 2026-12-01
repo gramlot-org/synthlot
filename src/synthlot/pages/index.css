@@ -191,4 +191,12 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
     :root { --synth-gutter: 8px; }
     /* The sound name gives up its reserved width: the display has room for two columns only. */
     .display .sound-name { min-inline-size: 0; }
+    /* The top bar fits the screen: a smaller logo and slider, and no scope icons. */
+    .room-bar { padding: 0 var(--synth-gutter); gap: 6px; }
+    .room-logo { block-size: 22px; }
+    .master { gap: 6px; }
+    .master-volume gramlot-horizontal-slider { inline-size: 56px; }
+    .scope-commands { display: none; }
+    /* The page fills the screen: no padding and no background of the Gramlot root around it. */
+    #gramlot-root { padding: 0; background: none; }
 }
