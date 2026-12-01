@@ -12,7 +12,7 @@ from gramlot_synth.site import Site
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
          "play_notes", "stop", "set_master", "add_oscillator", "remove_oscillator",
          "set_transport", "list_tracks", "set_recorder", "add_track", "set_track", "clear_track",
-         "remove_track", "play"}
+         "remove_track", "play", "new_song"}
 
 
 @asynccontextmanager

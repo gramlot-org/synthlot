@@ -177,9 +177,15 @@ class SynthApplication(Application):
         return {"bpm": bpm, "meter": meter}
 
     @route(channel_channels="mcp")
+    async def new_song(self, name: str, page: str | None = None) -> dict:
+        """Start a new song called `name`: it removes every track and stops the transport."""
+        await self.run(lambda: self.room(page).new_song(name))
+        return {"song": name}
+
+    @route(channel_channels="mcp")
     async def list_tracks(self, page: str | None = None) -> dict:
-        """List the tracks of the recorder: ID, name, sound, mute and number of events,
-        with the loop length in bars and beats and the selected track."""
+        """List the song: its title, the loop length in bars and beats, the selected track and the tracks
+        with ID, name, sound, mute and number of events."""
         return await self.run(lambda: self.room(page).tracks())
 
     @route(channel_channels="mcp")

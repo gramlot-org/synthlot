@@ -229,3 +229,13 @@ def test_import_tracks(room):
     summary = room.tracks()
     assert [(track["name"], track["sound"], track["events"]) for track in summary["tracks"]] == [
         ("Bass", "Sub bass", 2), ("", "Choir", 1)]
+
+
+def test_new_song(room):
+    room.add_track("Organ")
+    room.data.set_item("recorder.bars", 8)
+    room.new_song("  Blues in E  ")
+    summary = room.tracks()
+    assert (summary["title"], summary["bars"], summary["tracks"]) == ("Blues in E", 2, [])
+    with pytest.raises(ValueError, match="name"):
+        room.new_song(" ")

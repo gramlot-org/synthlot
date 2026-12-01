@@ -32,24 +32,23 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
   A wider palette shows more oscillators in a row.
 - Each instrument has its own volume and balance in its Output module.
 - The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
-- The Transport block plays and stops the recorder tracks, in a loop. Its knobs set the tempo (BPM)
-  and the beats of a bar; it shows the current bar and beat. Its record icon records on the selected track.
-- The Recorder sits between the bar and the instruments; its drawer handle hides it and its splitter
-  sets its height. Every track has its own sound, for example
-  a piano track and a strings track; a click on the sound of a track opens the sound library.
-  All tracks loop on the same number of bars. The + icon adds a track with a sound of the library.
-- The zoom icons set the width of a beat. A long song scrolls sideways, the track headers stay on the
-  left, and while it plays the lanes follow the playhead.
-- Select a track (keyboard icon): the instrument with the focus takes its sound, and the track plays
-  through that instrument. A change of its knobs or oscillators goes back to the track when you select
-  another track.
-- To record: select a track, press Record. One bar of metronome counts in, then the loop starts.
-  The notes you play go into the selected track; an empty track name shows its sound; every turn of the loop adds the new notes to the
-  old ones. Quantize rounds the start of each note.
-- The import icon of the Recorder reads a MIDI file from your computer. Each part becomes a track with a
-  sound of the library chosen from its General MIDI program; tempo, meter and loop length follow the
-  file. The drum channel is left out: the recorder has no drums yet.
-- While the transport plays, the notes of the selected track light its keys.
+- The song has a name, in the bar at the top. The Recorder is the first section of the page; its arrow
+  folds the tracks and its height follows them. Its toolbar has five groups:
+  - Song: new song (asks a name) and import of a MIDI file;
+  - Transport: play, stop, record on the selected track, tempo (BPM), beats of a bar, bar and beat;
+  - Loop: bars, metronome, quantize of the recording;
+  - View: zoom of the lanes;
+  - Tracks: add a track with a sound of the library.
+- Every track has its own sound; a click on the sound opens the sound library. A click on a track
+  selects it (orange outline): the instrument with the focus takes its sound and plays it. A change of
+  its knobs goes back to the track when you select another track. M mutes a track; ⋯ clears its notes
+  or removes it.
+- To record: select a track, press Record. One bar of metronome counts in, then the loop starts. The
+  notes you play go into the selected track; every turn adds the new notes to the old ones.
+- The import reads a MIDI file from your computer. Each part becomes a track with a sound chosen from its
+  General MIDI program; tempo, meter, loop length and song name follow the file. The drum channel is
+  left out: the recorder has no drums yet.
+- A long song scrolls sideways, the track headers stay on the left, and the lanes follow the playhead.
 - The Master block sets the output volume. Its three icons open scope palettes on the output
   of every instrument: Waveform, Harmonics and Lissajous.
 - Each palette is a window that you can move, resize and close. You can play while it is open.
@@ -75,7 +74,8 @@ the MCP client as an HTTP server.
 | `set_master` | Set the Master volume |
 | `play_notes` | Play notes together for a duration, for example `["C4", "E4", "G4"]` |
 | `set_transport` | Set the tempo (BPM) and the meter (beats per bar) |
-| `list_tracks` | The recorder tracks and the loop length |
+| `new_song` | Start a new song with a name: no tracks |
+| `list_tracks` | The song: title, loop length and tracks |
 | `set_recorder` | Set the loop length in bars, the quantize and the metronome |
 | `add_track` | Add a track with a sound of the library |
 | `set_track` | Replace the notes of a track: events (beat, length, notes, velocity) |

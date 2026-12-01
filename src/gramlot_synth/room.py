@@ -88,8 +88,8 @@ class Room(PageStore):
         self.data.set_item("master", Bag(dict(volume=80)))
         self.data.set_item("transport", Bag(dict(bpm=120, meter=4, playing=False)))
         # `armed` is the selected track; `linked` is the instrument that plays it while it is selected.
-        self.data.set_item("recorder", Bag(dict(bars=2, metronome=True, quantize="1/16", recording=False, armed=None,
-                                                linked=None, tracks=Bag())))
+        self.data.set_item("recorder", Bag(dict(title="Untitled", bars=2, metronome=True, quantize="1/16",
+                                                recording=False, armed=None, linked=None, tracks=Bag())))
         self.data.set_item("sounds", Bag())
         library = Bag()
         library.set_item("factory", Bag(), caption="Factory", section=True)
@@ -290,6 +290,18 @@ class Room(PageStore):
             for instrument_id in self.data.get_item("instruments").keys():
                 self.release_all(instrument_id)
 
+    def new_song(self, title):
+        """Start a new song called `title`: no tracks, the transport stopped, a loop of 2 bars."""
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("A song needs a name")
+        with self.lock:
+            self.arm_track(None, None)
+            self.data.set_item("transport.playing", False)
+            self.data.set_item("recorder.recording", False)
+            self.data.set_item("recorder.tracks", Bag())
+            self.data.set_item("recorder.bars", 2)
+            self.data.set_item("recorder.title", title.strip())
+
     def track(self, track_id):
         """The Bag of one track, or a ValueError that names the tracks of the recorder."""
         track = self.data.get_item(f"recorder.tracks.{track_id}")
@@ -406,7 +418,8 @@ class Room(PageStore):
         """The tracks of the recorder as plain values, with the beats of the loop."""
         meter = self.data.get_item("transport.meter")
         recorder = self.data.get_item("recorder")
-        return dict(bars=recorder.get_item("bars"), beats=recorder.get_item("bars") * meter,
+        return dict(title=recorder.get_item("title"), bars=recorder.get_item("bars"),
+                    beats=recorder.get_item("bars") * meter,
                     selected=recorder.get_item("armed"),
                     tracks=[dict(id=node.label, name=node.value.get_item("name"),
                                  sound=node.value.get_item("preset"), muted=node.value.get_item("muted"),
@@ -432,6 +445,8 @@ class Room(PageStore):
             self.data.set_item("transport.meter", meter)
             self.data.set_item("transport.bpm", max(40, min(240, round(song["bpm"]))))
             self.data.set_item("recorder.bars", bars)
+            if song.get("title"):
+                self.data.set_item("recorder.title", song["title"])
             imported, notes, skipped = 0, 0, 0
             for part in song["parts"]:
                 if part["drums"] or not part["notes"]:

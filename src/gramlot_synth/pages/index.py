@@ -33,17 +33,16 @@ ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
 PLAY_ICON = "M7 5v14l12-7z"
 IMPORT_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M9 14l3 3 3-3"
 STOP_ICON = "M6 6h12v12H6z"
+NEW_SONG_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M8.5 13.5h7"
+EXPAND_ICON = "M8 10l4 4 4-4"
 RECORD_ICON = "M12 6a6 6 0 1 0 .01 0 M12 10a2 2 0 1 0 .01 0"
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
-MUTE_ICON = "M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"
-CLEAR_ICON = "M5 19h14 M8 15l8-8 M10 17l9-9-4-4-9 9z"
-DELETE_ICON = "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
 # The zoom of the recorder: pixels for one beat, from ZOOM_MIN to ZOOM_MAX, ZOOM_DEFAULT at the start.
 ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT = 4, 96, 24
 # The width of a track header, in pixels: the lanes start after it.
-TRACK_HEAD = 390
+TRACK_HEAD = 340
 # The recorder lanes: width of one beat and height of one lane, in SVG units.
 LANE_BEAT = 16
 LANE_HEIGHT = 40
@@ -124,13 +123,11 @@ class Page(BasePage):
         # A contentPane lays out its children inside its shadow DOM: the row is a plain div.
         bar = frame.contentPane(region="top").div(class_="room-bar")
         bar.h1("Gramlot Synth")
-        self.transport_panel(bar.div(class_="transport block", datapath="transport"))
+        bar.textbox(value="^recorder.title", aria_label="Song name", class_="song-title")
         self.master_panel(bar.div(class_="master block", datapath="master"))
-        # The recorder region and the instruments share the rest of the page; the splitter sets the split.
-        work = frame.contentPane(region="center", class_="work").borderContainer(height="100%")
-        self.recorder_panel(work.contentPane(region="top", height=240, splitter=True, minSize=90, maxSize=900,
-                                             drawer=True, drawer_label="Recorder", class_="recorder"))
-        stage = work.contentPane(region="center", class_="stage")
+        # The recorder is the first section of the page; its height follows its tracks.
+        stage = frame.contentPane(region="center", class_="stage")
+        self.recorder_panel(stage.section(class_="recorder", aria_label="Recorder"))
         bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
         # The panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
@@ -184,9 +181,15 @@ class Page(BasePage):
         self.store.set_track_sound(track, name)
 
     @endpoint
+    def new_song(self, name, **kwargs):
+        self.store.new_song(name)
+
+    @endpoint
     def import_midi(self, song, **kwargs):
-        """`song` is the JSON text of a MIDI file read by the Logic; the answer is a short report."""
+        """`song` is the JSON text of a MIDI file read by the Logic; the answer is a short report.
+        The name of the file, without its extension, becomes the title of the song."""
         data = json.loads(song)
+        data["title"] = data.get("file", "").rsplit(".", 1)[0].replace("_", " ")
         result = self.store.import_tracks(data)
         skipped = result["skipped"]
         left_out = f", {skipped} part{'s' if skipped > 1 else ''} left out (drums or empty)" if skipped else ""
@@ -210,19 +213,6 @@ class Page(BasePage):
         self.store.remove_oscillator(instrument, layer)
 
     # -- page sections ------------------------------------------------------------------------------
-
-    def transport_panel(self, transport):
-        """Play, Stop and Record, the tempo, the beats of a bar and the current bar and beat, on one row."""
-        transport.h2("Transport")
-        commands = self.icon_bar(transport, "Transport commands", size=18, count=3)
-        commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
-        commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
-        commands.menuline(caption="Record on the selected track", icon=icon(RECORD_ICON),
-                          checked="^recorder.recording",
-                          action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
-        self.small_knob(transport, "^.bpm", "BPM", 40, 240)
-        self.small_knob(transport, "^.meter", "Beats", 2, 7)
-        transport.div("^ui.position", class_="position", aria_label="Bar and beat")
 
     def small_knob(self, parent, value, label, minimum, maximum, step=1):
         """A small knob with its label on the left, for the one-row blocks of the bar."""
@@ -366,31 +356,52 @@ class Page(BasePage):
     # -- recorder -----------------------------------------------------------------------------------
 
     def recorder_panel(self, panel):
-        """The multitrack recorder region: a toolbar, then one row for each track on a common time line.
-        Its drawer handle hides it; its splitter sets its height. Every track loops on `recorder.bars`.
-        The lanes are drawn again when `ui.recorderSignature` or the saved sounds change."""
+        """The multitrack recorder: a title row with its toolbar, then one row for each track.
+        The toolbar has five groups: song, transport, loop, view and tracks. The arrow folds the tracks.
+        Every track loops on `recorder.bars`. The lanes are drawn again when `ui.recorderSignature`,
+        the saved sounds or the zoom change."""
         root = panel
         head = panel.div(class_="recorder-head")
+        fold = self.icon_bar(head, "Recorder", size=18)
+        fold.menuline(caption="Show or hide the tracks", icon=icon(EXPAND_ICON), checked="^ui.recorderOpen",
+                      action="this.SET('ui.recorderOpen', !this.GET('ui.recorderOpen'))")
         head.h2("Recorder")
-        bar = self.icon_bar(head, "Recorder commands", size=18)
-        bar.menuline(caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
-                     action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
-        self.small_knob(head, "^recorder.bars", "Bars", 1, MAX_BARS)
-        zoom = self.icon_bar(head, "Zoom", size=18, count=2)
+        song = self.toolbar_group(head, "Song")
+        bar = self.icon_bar(song, "Song commands", size=18, count=2)
+        bar.menuline(caption="New song", icon=icon(NEW_SONG_ICON),
+                     action="const name = prompt('Name of the new song', 'Untitled'); if (name) this.SET('ui.newSong', name)")
+        bar.menuline(caption="Import a MIDI file", icon=icon(IMPORT_ICON), action="gramlot.logic.importMidi(this)")
+        transport = self.toolbar_group(head, "Transport", datapath="transport")
+        commands = self.icon_bar(transport, "Transport commands", size=18, count=3)
+        commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
+        commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
+        commands.menuline(caption="Record on the selected track", icon=icon(RECORD_ICON),
+                          checked="^recorder.recording",
+                          action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
+        self.small_knob(transport, "^.bpm", "BPM", 40, 240)
+        self.small_knob(transport, "^.meter", "Beats", 2, 7)
+        transport.div("^ui.position", class_="position", aria_label="Bar and beat")
+        loop = self.toolbar_group(head, "Loop")
+        self.small_knob(loop, "^recorder.bars", "Bars", 1, MAX_BARS)
+        self.icon_bar(loop, "Metronome", size=18).menuline(
+            caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
+            action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
+        quantize = loop.menu(presentation="bar", aria_label="Quantize", class_="text-menu", min_width="110px")
+        values = quantize.menuline(caption="^recorder.quantize", label="Quantize").menu()
+        for value in QUANTIZE:
+            values.menuline(caption=value, checked=f"^recorder.quantize:={{}} === '{value}'",
+                            action=f"this.SET('recorder.quantize', '{value}')")
+        view = self.toolbar_group(head, "View")
+        zoom = self.icon_bar(view, "Zoom", size=18, count=2)
         zoom.menuline(caption="Zoom out", icon=icon(ZOOM_OUT_ICON),
                       action=f"this.SET('ui.zoom', Math.max({ZOOM_MIN}, Math.round(this.GET('ui.zoom') / 1.5)))")
         zoom.menuline(caption="Zoom in", icon=icon(ZOOM_IN_ICON),
                       action=f"this.SET('ui.zoom', Math.min({ZOOM_MAX}, Math.round(this.GET('ui.zoom') * 1.5)))")
-        quantize = head.menu(presentation="bar", aria_label="Quantize", class_="text-menu", min_width="90px").menuline(
-            caption="Quantize").menu()
-        for value in QUANTIZE:
-            quantize.menuline(caption=value, checked=f"^recorder.quantize:={{}} === '{value}'",
-                              action=f"this.SET('recorder.quantize', '{value}')")
-        head.span("^recorder.quantize", class_="toolbar-label", aria_label="Current quantize")
-        head.span("^ui.importStatus", class_="toolbar-label push-end", aria_live="polite")
-        self.icon_bar(head, "Import", size=18).menuline(caption="Import a MIDI file", icon=icon(IMPORT_ICON),
-                                                        action="gramlot.logic.importMidi(this)")
-        self.sound_menu_slot(head.div(), "ui.addTrack", ADD_ICON, "Add track")
+        tracks = self.toolbar_group(head, "Tracks")
+        self.sound_menu_slot(tracks, "ui.addTrack", ADD_ICON, "Add track")
+        panel.div("^ui.importStatus", class_="import-status", aria_live="polite")
+        root.dataSetter("ui.recorderOpen", True)
+        root.dataRpc("new_song", name="^ui.newSong", _if="name", _onResult="this.SET('ui.newSong', null)")
         root.dataRpc("import_midi", song="^ui.import", _if="song",
                      _onResult="this.SET('ui.import', null); this.SET('ui.importStatus', result)",
                      _onError="this.SET('ui.import', null); this.SET('ui.importStatus', String(error.message))")
@@ -398,7 +409,7 @@ class Page(BasePage):
                             meter="^transport.meter")
         root.dataRpc("add_track", sound="^ui.addTrack", _if="sound",
                      _onResult="this.SET('ui.addTrack', null); this.SET('ui.armTrack', result)")
-        # Selecting a track links it to the instrument with the focus; "none" clears the selection.
+        # Selecting a track links it to the instrument with the focus.
         root.dataRpc("arm_track", track="^ui.armTrack", instrument="=focus", _if="track",
                      _onResult="this.SET('ui.armTrack', null)")
         root.dataRpc("set_track_sound", choice="^ui.trackSound", _if="choice",
@@ -407,8 +418,15 @@ class Page(BasePage):
         root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
                      _onResult="this.SET('ui.removeTrack', null)")
         panel.dataSetter("ui.zoom", ZOOM_DEFAULT)
-        panel.div(class_="recorder-lanes").remote("recorder_lanes", signature="^ui.recorderSignature",
-                                                  saved="^saved_ids", zoom="^ui.zoom", _cachedRemote=True)
+        panel.div(class_="recorder-lanes", hidden="^ui.recorderOpen:=!{}").remote(
+            "recorder_lanes", signature="^ui.recorderSignature", saved="^saved_ids", zoom="^ui.zoom",
+            _cachedRemote=True)
+
+    def toolbar_group(self, parent, label, **attributes):
+        """A group of the recorder toolbar, with its name above the commands."""
+        group = parent.div(class_="toolbar-group", role="group", aria_label=label, **attributes)
+        group.span(label, class_="group-label")
+        return group
 
     @source
     def recorder_lanes(self, root, zoom=ZOOM_DEFAULT, **kwargs):
@@ -419,11 +437,13 @@ class Page(BasePage):
         meter = self.store.data.get_item("transport.meter")
         bars = recorder.get_item("bars")
         beats = bars * meter
-        columns = f"grid-template-columns: {TRACK_HEAD}px {beats * zoom}px"
-        ruler = root.div(class_="track ruler", style=columns)
-        ruler.div(class_="track-head")
+        # A short song fills the width; a long one keeps `zoom` pixels for each beat and scrolls.
+        columns = f"grid-template-columns: {TRACK_HEAD}px minmax({beats * zoom}px, 1fr)"
+        ruler = root.div(class_="ruler-row", style=columns)
+        ruler.div(class_="ruler-head")
         # The bar numbers are HTML: an SVG text stretches with the lane. A number shows only where it fits.
-        scale = ruler.div(class_="ruler-scale", style=f"grid-template-columns: repeat({bars}, {meter * zoom}px)")
+        scale = ruler.div(class_="ruler-scale",
+                          style=f"grid-template-columns: repeat({bars}, minmax({meter * zoom}px, 1fr))")
         step = max(1, -(-24 // (meter * zoom)))
         for bar_number in range(bars):
             scale.span(str(bar_number + 1) if bar_number % step == 0 else "", class_="ruler-text")
@@ -441,23 +461,20 @@ class Page(BasePage):
         self.library_menu(menu, lambda name: f"this.SET('ui.trackSound', {json.dumps(track_id + '|' + name)})")
 
     def track_row(self, row, track_id, track, beats, meter):
-        """One row: the header (name, sound, select, mute, clear, remove) and the lane of notes.
-        An empty name shows the sound as its placeholder."""
+        """One row: the header (name, sound, mute, more) and the lane of notes. A click on the row selects
+        the track: the keys play it and Record records on it. An empty name shows the sound."""
+        row.set_attr(class_=f"^recorder.armed:={{}} === '{track_id}' ? 'track selected' : 'track'",
+                     connect_onpointerdown=f"gramlot.logic.selectTrack(this, '{track_id}')")
         head = row.div(class_="track-head", datapath=f"recorder.tracks.{track_id}")
         head.textbox(value="^.name", placeholder=track.get_item("preset"), aria_label="Track name",
                      class_="track-name", width="100%")
         self.track_sound_menu(head, track_id, track.get_item("preset"))
-        commands = self.icon_bar(head, "Track commands", size=16, count=4)
-        commands.menuline(caption="Play and record this track with the keys", icon=icon(KEYBOARD_ICON),
-                          checked=f"^recorder.armed:={{}} === '{track_id}'",
-                          action=f"this.SET('ui.armTrack', this.GET('recorder.armed') === '{track_id}' ? 'none' : "
-                                 f"'{track_id}')")
-        commands.menuline(caption="Mute", icon=icon(MUTE_ICON), checked="^.muted",
-                          action="this.SET('.muted', !this.GET('.muted'))")
-        commands.menuline(caption="Clear track", icon=icon(CLEAR_ICON),
-                          action=f"this.SET('ui.clearTrack', '{track_id}')")
-        commands.menuline(caption="Remove track", icon=icon(DELETE_ICON),
-                          action=f"this.SET('ui.removeTrack', '{track_id}')")
+        head.button("M", class_="^.muted:={} ? 'mute-button on' : 'mute-button'", aria_label="Mute",
+                    title="Mute", connect_onclick="this.SET('.muted', !this.GET('.muted'))")
+        more = head.menu(presentation="bar", aria_label="Track", class_="text-menu more-menu", min_width="34px")
+        actions = more.menuline(caption="⋯").menu()
+        actions.menuline(caption="Clear notes", action=f"this.SET('ui.clearTrack', '{track_id}')")
+        actions.menuline(caption="Remove track", action=f"this.SET('ui.removeTrack', '{track_id}')")
         lane = row.div(class_="lane")
         svg = lane.svg(viewBox=f"0 0 {beats * LANE_BEAT} {LANE_HEIGHT}", preserveAspectRatio="none",
                        class_="lane-plot", role="img", aria_label=f"Notes of {track.get_item('name')}")

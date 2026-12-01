@@ -584,6 +584,11 @@ export class Logic {
         }
     }
 
+    /** A click on a track row selects it; a click on the selected track keeps it. */
+    selectTrack(node, trackId) {
+        if (node.GET('recorder.armed') !== trackId) node.SET('ui.armTrack', trackId);
+    }
+
     /** Opens the file picker; a chosen MIDI file becomes the tracks of the recorder, through the
      * `import_midi` endpoint. The result or the error goes to `ui.importStatus`. */
     importMidi(node) {

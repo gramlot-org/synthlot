@@ -226,3 +226,34 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .lane-plot { block-size: 36px; inline-size: 100%; }
 .ruler-scale { display: grid; padding: 0; }
 .ruler-text { overflow: hidden; white-space: nowrap; }
+
+/* The song name in the bar. */
+.song-title { inline-size: 260px; --gramlot-field-background: transparent; --gramlot-border-control: #3c3c40;
+    font-size: .9rem; }
+/* The recorder section: a title row with the grouped toolbar, then the tracks; its height follows them. */
+.stage .recorder { max-inline-size: none; margin: 0 0 .7rem; padding: .4rem .7rem .5rem; border-radius: 14px;
+    border: 1px solid #3c3c40; background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); display: grid; gap: .35rem;
+    overflow: visible; }
+.recorder-head { display: flex; flex-wrap: wrap; align-items: stretch; gap: .45rem; margin: 0; }
+.recorder-head > h2 { align-self: center; margin: 0 .3rem 0 0; font-size: .7rem; letter-spacing: .2em; }
+.toolbar-group { display: flex; align-items: center; gap: .4rem; padding: .15rem .5rem .2rem; border-radius: 9px;
+    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); position: relative; padding-block-start: .85rem; }
+.group-label { position: absolute; inset-block-start: .12rem; inset-inline-start: .55rem; font-size: .52rem;
+    letter-spacing: .16em; text-transform: uppercase; color: var(--synth-muted); }
+.import-status { color: var(--synth-muted); font-size: .72rem; }
+.import-status:empty { display: none; }
+.recorder-lanes { max-block-size: 380px; overflow: auto; }
+.recorder-lanes[hidden] { display: none; }
+.ruler-row { display: grid; gap: 5px; inline-size: max-content; }
+.ruler-head { position: sticky; inset-inline-start: 0; z-index: 2; background: #29292c; }
+/* A track: a click selects it; the selected track has an orange outline. */
+.recorder-lanes .track { cursor: pointer; border-radius: 8px; }
+.recorder-lanes .track.selected .track-head { border-color: var(--synth-accent); box-shadow: inset 3px 0 0 var(--synth-accent); }
+.recorder-lanes .track.selected .lane-plot { border-color: var(--synth-accent); }
+.mute-button { flex: none; inline-size: 26px; block-size: 22px; padding: 0; font: 700 .7rem ui-monospace, Menlo, monospace;
+    color: var(--synth-muted); background: #1f1f21; border: 1px solid #4a4a4e; border-radius: 5px; cursor: pointer; }
+.mute-button.on { color: #1b1b1d; background: var(--synth-accent); border-color: var(--synth-accent); }
+.more-menu { flex: none; }
+.track-head .track-instrument { flex: 1 1 130px; }
+.track { grid-template-columns: 340px minmax(0, 1fr); }
+.recorder-lanes .track, .ruler-row { inline-size: auto; min-inline-size: 100%; }
