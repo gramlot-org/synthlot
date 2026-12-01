@@ -38,6 +38,12 @@ METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 MUTE_ICON = "M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"
 CLEAR_ICON = "M5 19h14 M8 15l8-8 M10 17l9-9-4-4-9 9z"
 DELETE_ICON = "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"
+ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
+ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
+# The zoom of the recorder: pixels for one beat, from ZOOM_MIN to ZOOM_MAX, ZOOM_DEFAULT at the start.
+ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT = 4, 96, 24
+# The width of a track header, in pixels: the lanes start after it.
+TRACK_HEAD = 390
 # The recorder lanes: width of one beat and height of one lane, in SVG units.
 LANE_BEAT = 16
 LANE_HEIGHT = 40
@@ -370,6 +376,11 @@ class Page(BasePage):
         bar.menuline(caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
                      action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
         self.small_knob(head, "^recorder.bars", "Bars", 1, MAX_BARS)
+        zoom = self.icon_bar(head, "Zoom", size=18, count=2)
+        zoom.menuline(caption="Zoom out", icon=icon(ZOOM_OUT_ICON),
+                      action=f"this.SET('ui.zoom', Math.max({ZOOM_MIN}, Math.round(this.GET('ui.zoom') / 1.5)))")
+        zoom.menuline(caption="Zoom in", icon=icon(ZOOM_IN_ICON),
+                      action=f"this.SET('ui.zoom', Math.min({ZOOM_MAX}, Math.round(this.GET('ui.zoom') * 1.5)))")
         quantize = head.menu(presentation="bar", aria_label="Quantize", class_="text-menu", min_width="90px").menuline(
             caption="Quantize").menu()
         for value in QUANTIZE:
@@ -395,27 +406,32 @@ class Page(BasePage):
         root.dataRpc("clear_track", track="^ui.clearTrack", _if="track", _onResult="this.SET('ui.clearTrack', null)")
         root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
                      _onResult="this.SET('ui.removeTrack', null)")
+        panel.dataSetter("ui.zoom", ZOOM_DEFAULT)
         panel.div(class_="recorder-lanes").remote("recorder_lanes", signature="^ui.recorderSignature",
-                                                  saved="^saved_ids", _cachedRemote=True)
+                                                  saved="^saved_ids", zoom="^ui.zoom", _cachedRemote=True)
 
     @source
-    def recorder_lanes(self, root, **kwargs):
+    def recorder_lanes(self, root, zoom=ZOOM_DEFAULT, **kwargs):
         """A ruler with the bar numbers, then for each track: its header and its lane with the notes.
+        A beat is `zoom` pixels wide: a long song scrolls sideways, and the track headers stay on the left.
         In a lane the highest note of the track is at the top; the playhead moves over every lane."""
         recorder = self.store.data.get_item("recorder")
         meter = self.store.data.get_item("transport.meter")
-        beats = recorder.get_item("bars") * meter
-        ruler = root.div(class_="track ruler")
+        bars = recorder.get_item("bars")
+        beats = bars * meter
+        columns = f"grid-template-columns: {TRACK_HEAD}px {beats * zoom}px"
+        ruler = root.div(class_="track ruler", style=columns)
         ruler.div(class_="track-head")
-        # The bar numbers are HTML: an SVG text stretches with the lane.
-        scale = ruler.div(class_="ruler-scale", style=f"grid-template-columns: repeat({recorder.get_item('bars')}, 1fr)")
-        for bar_number in range(recorder.get_item("bars")):
-            scale.span(str(bar_number + 1), class_="ruler-text")
+        # The bar numbers are HTML: an SVG text stretches with the lane. A number shows only where it fits.
+        scale = ruler.div(class_="ruler-scale", style=f"grid-template-columns: repeat({bars}, {meter * zoom}px)")
+        step = max(1, -(-24 // (meter * zoom)))
+        for bar_number in range(bars):
+            scale.span(str(bar_number + 1) if bar_number % step == 0 else "", class_="ruler-text")
         tracks = recorder.get_item("tracks").get_nodes()
         if not tracks:
             root.p("No tracks. Add one with + and record it, or ask an MCP client to write it.", class_="lanes-empty")
         for node in tracks:
-            self.track_row(root.div(class_="track"), node.label, node.value, beats, meter)
+            self.track_row(root.div(class_="track", style=columns), node.label, node.value, beats, meter)
 
     def track_sound_menu(self, head, track_id, preset):
         """The sound of a track as a menu: a click on its name opens the sound library."""
@@ -446,8 +462,10 @@ class Page(BasePage):
         svg = lane.svg(viewBox=f"0 0 {beats * LANE_BEAT} {LANE_HEIGHT}", preserveAspectRatio="none",
                        class_="lane-plot", role="img", aria_label=f"Notes of {track.get_item('name')}")
         for beat in range(beats + 1):
-            svg.line(x1=beat * LANE_BEAT, y1=0, x2=beat * LANE_BEAT, y2=LANE_HEIGHT,
-                     class_="lane-bar" if beat % meter == 0 else "lane-beat")
+            # Long songs draw only the bar lines: a line for every beat would hide the notes.
+            if beat % meter == 0 or beats <= 64:
+                svg.line(x1=beat * LANE_BEAT, y1=0, x2=beat * LANE_BEAT, y2=LANE_HEIGHT,
+                         class_="lane-bar" if beat % meter == 0 else "lane-beat")
         events = [node.value for node in track.get_item("events").get_nodes()]
         notes = [note for event in events for note in event_notes(event)]
         if notes:

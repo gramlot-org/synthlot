@@ -573,6 +573,15 @@ export class Logic {
             playhead.style.display = fraction === null ? 'none' : 'block';
             if (fraction !== null) playhead.style.left = left;
         }
+        // The lanes follow the playhead: when it leaves the visible part, they scroll to show it.
+        const lanes = document.querySelector('.recorder-lanes');
+        const lane = lanes?.querySelector('.track:not(.ruler) .lane');
+        if (fraction === null || !lanes || !lane) return;
+        const head = lane.offsetLeft;
+        const x = head + fraction * lane.offsetWidth;
+        if (x < lanes.scrollLeft + head || x > lanes.scrollLeft + lanes.clientWidth - 40) {
+            lanes.scrollLeft = Math.max(0, x - head - 40);
+        }
     }
 
     /** Opens the file picker; a chosen MIDI file becomes the tracks of the recorder, through the

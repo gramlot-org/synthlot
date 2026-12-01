@@ -38,6 +38,8 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
   sets its height. Every track has its own sound, for example
   a piano track and a strings track; a click on the sound of a track opens the sound library.
   All tracks loop on the same number of bars. The + icon adds a track with a sound of the library.
+- The zoom icons set the width of a beat. A long song scrolls sideways, the track headers stay on the
+  left, and while it plays the lanes follow the playhead.
 - Select a track (keyboard icon): the instrument with the focus takes its sound, and the track plays
   through that instrument. A change of its knobs or oscillators goes back to the track when you select
   another track.

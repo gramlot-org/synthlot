@@ -218,3 +218,11 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .track-head .icon-bar { margin-inline-start: auto; }
 .track { grid-template-columns: 390px minmax(0, 1fr); }
 .track-head .track-instrument { flex: 0 0 130px; max-inline-size: 130px; }
+/* Zoom: the lanes have a width in pixels and scroll sideways; the track headers stay on the left. */
+.recorder-lanes { overflow-x: auto; overflow-y: hidden; padding-block-end: 4px; }
+.recorder-lanes .track { inline-size: max-content; }
+.recorder-lanes .track-head { position: sticky; inset-inline-start: 0; z-index: 2; background: #29292c; }
+.ruler .track-head { background: #29292c; visibility: visible; }
+.lane-plot { block-size: 36px; inline-size: 100%; }
+.ruler-scale { display: grid; padding: 0; }
+.ruler-text { overflow: hidden; white-space: nowrap; }
