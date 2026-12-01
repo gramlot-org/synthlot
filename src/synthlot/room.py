@@ -169,10 +169,17 @@ class Room(PageStore):
                 held=Bag(), hold=False, velocity=100, transpose=0, note=None, midi=None, intensity=None)))
             return instrument_id
 
+    def first_instrument(self):
+        """The ID of the first instrument of the page, or None."""
+        return next(iter(self.data.get_item("instruments").keys()), None)
+
     def remove_instrument(self, instrument_id):
-        """Remove one instrument: the page stops its voices and drops its panel."""
+        """Remove one instrument: the page stops its voices and drops its panel.
+        The first instrument of the page stays: the page always has one."""
         with self.lock:
             self.instrument(instrument_id)
+            if instrument_id == self.first_instrument():
+                raise ValueError("The first instrument cannot be removed")
             if self.data.get_item("recorder.linked") == instrument_id:
                 self.arm_track(None, None)
             self.data.get_item("instruments").pop_node(instrument_id)

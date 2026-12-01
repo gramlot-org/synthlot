@@ -96,9 +96,12 @@ def test_press_and_release(room):
 def test_remove_instrument(room):
     room.add_instrument()
     room.add_instrument()
-    room.remove_instrument("i1")
-    assert [entry["id"] for entry in room.status()] == ["i2"]
+    room.add_instrument()
+    room.remove_instrument("i2")
+    assert [entry["id"] for entry in room.status()] == ["i1", "i3"]
     with pytest.raises(ValueError, match="Unknown instrument"):
+        room.remove_instrument("i2")
+    with pytest.raises(ValueError, match="first instrument"):
         room.remove_instrument("i1")
 
 
@@ -212,9 +215,10 @@ def test_selected_track_plays_through_an_instrument(room):
     room.arm_track(None, None)
     assert room.data.get_item("recorder.armed") is None
     assert room.data.get_item("recorder.tracks.t2.preset") == "Bells"
-    # Removing the linked instrument clears the selection.
-    room.arm_track("t1", "i1")
-    room.remove_instrument("i1")
+    # Removing the linked instrument clears the selection. The first instrument stays: a second one goes.
+    room.add_instrument()
+    room.arm_track("t1", "i2")
+    room.remove_instrument("i2")
     assert room.data.get_item("recorder.linked") is None
 
 

@@ -36,7 +36,8 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 /* Section titles: one style for the page title, the panel names and the group names. */
 .synth-header h2 { margin: 0; letter-spacing: .25em; text-transform: uppercase; font-weight: 600;
     color: var(--synth-ink); }
-.synth-header h2 { flex: none; font-size: .85rem; }
+/* The instrument name shows only with two instruments or more: small and muted, not a title. */
+.synth-header h2 { flex: none; font-size: .72rem; color: var(--synth-muted); }
 .block h2, .recorder-head > h2, .module h2, .group-label { margin: 0; font-size: .66rem; letter-spacing: .16em;
     text-transform: uppercase; font-weight: 600; color: var(--synth-label); }
 
@@ -57,11 +58,6 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 /* -- Stage: the instrument panels, full width ------------------------------------------------------ */
 .stage { box-sizing: border-box; padding: var(--synth-gutter); overflow: auto; -webkit-user-select: none; user-select: none; }
 .panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--synth-gap); }
-.add-instrument { box-sizing: border-box; margin-block-start: var(--synth-gap); padding: 10px; border-radius: 12px; text-align: center;
-    border: 1px dashed #4a4a4e; background: transparent; color: var(--synth-muted); font: 600 .78rem system-ui;
-    letter-spacing: .08em; cursor: pointer; }
-.add-instrument:hover, .add-instrument:focus-visible { outline: none; color: var(--synth-accent); border-color: var(--synth-accent); }
-.keys-hint { margin: var(--synth-gap) 0 0; font-size: .72rem; color: var(--synth-muted); text-align: center; }
 
 /* -- Instrument panel ---------------------------------------------------------------------------- */
 .synth { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; display: grid; gap: var(--synth-gap);
@@ -103,6 +99,8 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 /* The keyboard: as wide as the panel, at most 200px high. */
 .keybed { padding: 6px 8px 4px; border-radius: 10px; background: linear-gradient(180deg, #0e0e0f, #1d1d1f);
     box-shadow: inset 0 4px 10px #000c; }
+/* The key hint sits in the keybed, under the keys, on the right. */
+.keys-hint { margin: 3px 4px 0; font-size: .68rem; color: var(--synth-muted); text-align: end; }
 .keyboard { display: block; inline-size: 100%; block-size: auto; max-block-size: 200px; touch-action: none; user-select: none; }
 .key { cursor: pointer; transition: fill .05s; }
 .key.white { stroke: #9a9a94; stroke-width: 1; }
@@ -142,6 +140,11 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .song-title { inline-size: 200px; font-size: .85rem; --gramlot-field-height: 28px; }
 .position { min-inline-size: 3.5em; font: 600 .95rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
 .position:empty::after { content: "–"; }
+/* -- Chat: a box with a thin orange border, like an instrument panel, with a small margin ------------ */
+.chat-region { box-sizing: border-box; padding: 6px; }
+.chat-box { box-sizing: border-box; block-size: 100%; border: 1px solid var(--synth-accent); border-radius: 14px;
+    overflow: hidden; background: var(--synth-body); }
+.model-menu { flex: none; }
 .text-menu { inline-size: auto; color: var(--synth-ink); font-size: .75rem; }
 .toolbar-label, .import-status { color: var(--synth-muted); font-size: .75rem; }
 .import-status:empty { display: none; }

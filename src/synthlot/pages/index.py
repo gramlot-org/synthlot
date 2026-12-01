@@ -46,8 +46,6 @@ BAR_ICON_SIZE = 18
 # The synthlot logo of the top bar, as an image asset URL.
 LOGO = "data:image/svg+xml," + quote((Path(__file__).parent / "synthlot-logo.svg").read_text(),
                                      safe="-_.!~*'()")
-# The AI icon of the top bar: one large and one small four-point star.
-AI_ICON = "M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z M18 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
@@ -72,7 +70,8 @@ WAVEFORMS = [
 # The sample set of the sampler, built by `synthlot samples build`.
 SAMPLE_SET = "musescore"
 PANEL_COMMANDS = [
-    ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
+    # Design sound: a flask, with the level of its liquid.
+    ("designer", "Design sound", "M9 3h6 M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3 M7 15h10"),
     ("remove", "Remove instrument", "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6"),
 ]
 # The icons of the Design palette toolbar and of the oscillator remove command.
@@ -151,13 +150,11 @@ class Page(BasePage):
         # Under the bar, the sidebar design gives the chat on the right the full height: the recorder
         # at the bottom stops at the chat.
         frame = page.borderContainer(region="center", design="sidebar")
-        # The chat needs a model: without ANTHROPIC_API_KEY the page has no chat drawer.
+        # The chat needs a model: without ANTHROPIC_API_KEY the page has no chat.
+        # The panel icon of the top bar opens and closes it; the splitter sets its width.
         if os.environ.get("ANTHROPIC_API_KEY"):
-            # The AI icon of the top bar and the handle of the drawer both open and close it.
-            self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
-                                               drawer="^ui.chatOpen:={} ? true : 'close'",
-                                               drawer_onclick="this.SET('ui.chatOpen', show)",
-                                               class_="chat-drawer"))
+            self.chat_panel(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
+                                              hidden="^ui.chatOpen:=!{}", class_="chat-region"))
         # The recorder is an extra: a drawer at the bottom, closed at the start. Its splitter sets its height.
         recorder = frame.contentPane(region="bottom", height=300, splitter=True, minSize=140, maxSize=800,
                                      drawer="close", drawer_label="Recorder", class_="recorder-drawer")
@@ -170,16 +167,11 @@ class Page(BasePage):
         stage.dataFormula("saved_ids", "library ? library.getItem('saved').keys().join(',') : ''",
                           library="^library")
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
-        # Add instrument sits under the last panel: a new panel appears in its place.
-        stage.div("+ Add instrument", class_="add-instrument", role="button", tabindex=0,
-                  connect_onclick="this.SET('ui.addInstrument', Date.now())",
-                  connect_onkeydown="if (event.key === 'Enter' || event.key === ' ') this.SET('ui.addInstrument', Date.now())")
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master",
                              tracks="^recorder.tracks")
         stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
         stage.dataController(func="record", recording="^recorder.recording", armed="=recorder.armed")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
-        stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
         # The palettes are inside the stage: a click in a palette also starts audio.
         self.scope_palettes(stage)
 
@@ -253,15 +245,15 @@ class Page(BasePage):
 
     # -- page sections ------------------------------------------------------------------------------
 
-    def chat_drawer(self, drawer):
-        """The chat with the assistant, and the choice of its model in the toolbar."""
-        chat = ChatPane(drawer, datapath="chat", height="100%")
-        top = chat.frame.top.menu(presentation="bar", aria_label="Chat commands", class_="text-menu")
-        top.menuline(group=True).strong("Assistant")
-        top.spacer(flex=1)
-        models = top.menuline(caption="Model").menu()
+    def chat_panel(self, region):
+        """The chat with the assistant, in a box with a thin orange border. It has no top bar: the choice of
+        the model is a menu in the toolbar at the bottom, beside the attachment button."""
+        chat = ChatPane(region, datapath="chat", class_="chat-box")
+        chat.frame.top.set_attr(height="0px")
+        models = chat.toolbar.menu(presentation="bar", aria_label="Model", class_="text-menu model-menu")
+        choice = models.menuline(caption="Model").menu()
         for name in MODELS:
-            models.menuline(caption=name.capitalize(), checked=f"^assistant.model:={{}} === '{name}'",
+            choice.menuline(caption=name.capitalize(), checked=f"^assistant.model:={{}} === '{name}'",
                             action=f"this.SET('assistant.model', '{name}')")
         chat.toolbar.span("^assistant.model", class_="toolbar-label")
 
@@ -281,6 +273,9 @@ class Page(BasePage):
     def master_panel(self, master):
         """The output volume of the page and the icons that open the scope palettes.
         An icon shows the selection background while its palette is open."""
+        instruments = self.icon_bar(master, "Instruments", size=BAR_ICON_SIZE)
+        instruments.menuline(caption="Add instrument", icon=icon(ADD_ICON),
+                             action="this.SET('ui.addInstrument', Date.now())")
         volume = master.div(class_="master-volume")
         volume.span("Vol")
         volume.horizontalSlider(value="^.volume", min=0, max=100, step=1, live=True, thin=True,
@@ -292,7 +287,7 @@ class Page(BasePage):
         # The last icon opens the chat. Without ANTHROPIC_API_KEY the page has no chat and no icon.
         if os.environ.get("ANTHROPIC_API_KEY"):
             assistant = self.icon_bar(master, "Assistant", size=BAR_ICON_SIZE)
-            assistant.menuline(caption="Chat with the assistant", icon=icon(AI_ICON), checked="^ui.chatOpen",
+            assistant.menuline(caption="Chat with the assistant", icon="panel-right", checked="^ui.chatOpen",
                                action="this.SET('ui.chatOpen', !this.GET('ui.chatOpen'))")
 
     def palette(self, root, title, open_path, geometry, **kwargs):
@@ -332,19 +327,26 @@ class Page(BasePage):
                               connect_onkeydown=f"gramlot.logic.computerKey(this, event, true, '{instrument_id}')",
                               connect_onkeyup=f"gramlot.logic.computerKey(this, event, false, '{instrument_id}')")
         header = pane.header(class_="synth-header")
-        header.h2("^.name")
+        # The name shows only when the page has more than one instrument.
+        header.h2("^.name", hidden="^room_ids:=!{}.includes(',')")
         # Six columns: the sound name takes two, so a long name does not reach the Note column.
         self.display(header.formlet(columns=6, class_="display"), instrument_id)
-        commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands", count=2)
+        # The first instrument of the page has no Remove icon: the page always keeps it.
+        first = instrument_id == self.store.first_instrument()
+        panel_commands = [command for command in PANEL_COMMANDS if not (first and command[0] == "remove")]
+        commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands",
+                                 count=len(panel_commands))
         # A sampled sound has no oscillators to design.
         sampled = f"^instruments.{instrument_id}.synth.engine:={{}} === 'sampler'"
-        for name, caption, path in PANEL_COMMANDS:
+        for name, caption, path in panel_commands:
             options = dict(disabled=sampled) if name == "designer" else {}
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)", **options)
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
         header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
-        self.keyboard(pane.div(class_="keybed"), instrument_id)
+        keybed = pane.div(class_="keybed")
+        self.keyboard(keybed, instrument_id)
+        keybed.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
         # A sound menu entry writes `ui.<id>.pick`; the change loads the sound.
         header.dataRpc("select_sound", instrument=instrument_id, name=f"^{ui}.pick", _if="name",
                        _onResult=f"this.SET('{ui}.pick', null)")
