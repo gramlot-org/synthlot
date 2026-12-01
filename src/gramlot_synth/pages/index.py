@@ -30,13 +30,12 @@ SCOPES = [
     ("harmonics", "Harmonics", "M3 20h18 M6 20V6 M10 20v-9 M14 20v-5 M18 20v-3"),
     ("lissajous", "Lissajous", "M4 12c0-5 4-5 8 0s8 5 8 0-4-5-8 0-8 5-8 0"),
 ]
-ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
 PLAY_ICON = "M7 5v14l12-7z"
 IMPORT_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M9 14l3 3 3-3"
 STOP_ICON = "M6 6h12v12H6z"
 NEW_SONG_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M8.5 13.5h7"
-EXPAND_ICON = "M8 10l4 4 4-4"
 RECORD_ICON = "M12 6a6 6 0 1 0 .01 0 M12 10a2 2 0 1 0 .01 0"
+RECORD_RED = "#ff4d4d"
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
@@ -47,7 +46,6 @@ TRACK_HEAD = 340
 # The recorder lanes: width of one beat and height of one lane, in SVG units.
 LANE_BEAT = 16
 LANE_HEIGHT = 40
-KEYBOARD_ICON = "M2 6h20v12H2z M7 6v12 M12 6v12 M17 6v12 M5 6v6h3V6 M10 6v6h3V6 M15 6v6h3V6"
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
     ("sine", "Sine", "M2 12 C5 2 8 2 12 12 C16 22 19 22 22 12"),
@@ -58,7 +56,6 @@ WAVEFORMS = [
 
 
 # The SVG paths of the icons, on a 24x24 grid.
-SOUND_ICON = "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"
 # The commands of an instrument panel after its sound menu: name, caption and icon path.
 PANEL_COMMANDS = [
     ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
@@ -135,13 +132,14 @@ class Page(BasePage):
         # A contentPane lays out its children inside its shadow DOM: the row is a plain div.
         bar = frame.contentPane(region="top").div(class_="room-bar")
         bar.h1("Gramlot Synth")
-        bar.textbox(value="^recorder.title", aria_label="Song name", class_="song-title")
         self.master_panel(bar.div(class_="master block", datapath="master"))
         self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
                                            drawer="close", drawer_label="Chat", class_="chat-drawer"))
-        # The recorder is the first section of the page; its height follows its tracks.
+        # The recorder is an extra: a drawer at the bottom, closed at the start. Its splitter sets its height.
+        recorder = frame.contentPane(region="bottom", height=300, splitter=True, minSize=140, maxSize=800,
+                                     drawer="close", drawer_label="Recorder", class_="recorder-drawer")
+        self.recorder_panel(recorder.section(class_="recorder", aria_label="Recorder"))
         stage = frame.contentPane(region="center", class_="stage")
-        self.recorder_panel(stage.section(class_="recorder", aria_label="Recorder"))
         bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
         # The panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
@@ -149,6 +147,10 @@ class Page(BasePage):
         stage.dataFormula("saved_ids", "library ? library.getItem('saved').keys().join(',') : ''",
                           library="^library")
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
+        # Add instrument sits under the last panel: a new panel appears in its place.
+        stage.div("+ Add instrument", class_="add-instrument", role="button", tabindex=0,
+                  connect_onclick="this.SET('ui.addInstrument', Date.now())",
+                  connect_onkeydown="if (event.key === 'Enter' || event.key === ' ') this.SET('ui.addInstrument', Date.now())")
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master",
                              tracks="^recorder.tracks")
         stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
@@ -240,6 +242,12 @@ class Page(BasePage):
                             action=f"this.SET('assistant.model', '{name}')")
         chat.toolbar.span("^assistant.model", class_="toolbar-label")
 
+    def number_field(self, parent, value, label, minimum, maximum):
+        """A whole-number field with its label on the left, for a value with few steps."""
+        group = parent.div(class_="small-field")
+        group.span(label)
+        group.numberTextBox(value=value, min=minimum, max=maximum, dtype="L", aria_label=label)
+
     def small_knob(self, parent, value, label, minimum, maximum, step=1):
         """A small knob with its label on the left, for the one-row blocks of the bar."""
         group = parent.div(class_="small-knob")
@@ -248,17 +256,14 @@ class Page(BasePage):
                    aria_label=label)
 
     def master_panel(self, master):
-        """The output volume of the page, the icons that open the scope palettes and Add instrument.
+        """The output volume of the page and the icons that open the scope palettes.
         An icon shows the selection background while its palette is open."""
         master.h2("Master")
         self.small_knob(master, "^.volume", "Vol", 0, 100)
-        scopes = self.icon_bar(master, "Master commands", size=18, count=5)
+        scopes = self.icon_bar(master, "Master commands", size=18, count=len(SCOPES))
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
-        scopes.menuline("-")
-        scopes.menuline(caption="Add instrument", icon=icon(ADD_INSTRUMENT_ICON),
-                        action="this.SET('ui.addInstrument', Date.now())")
 
     def palette(self, root, title, open_path, geometry, **kwargs):
         """A nonmodal window that the user can move, resize and close, opened by `open_path`.
@@ -298,13 +303,8 @@ class Page(BasePage):
                               connect_onkeyup=f"gramlot.logic.computerKey(this, event, false, '{instrument_id}')")
         header = pane.header(class_="synth-header")
         header.h2("^.name")
-        # The keyboard icon marks the panel that receives the computer keys.
-        header.img(src=icon(KEYBOARD_ICON, "#ff8a1f"), alt="Computer keys", title="This panel takes the computer keys",
-                   class_=f"^focus:={{}} === '{instrument_id}' ? 'focus-icon on' : 'focus-icon'")
-        self.display(header.formlet(columns=5, class_="display"), ui)
-        commands = header.div(class_="panel-commands")
-        self.sound_menu_slot(commands, f"ui.{instrument_id}.pick", SOUND_ICON)
-        commands = self.icon_bar(commands, "Instrument commands", count=2)
+        self.display(header.formlet(columns=5, class_="display"), instrument_id)
+        commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands", size=20, count=2)
         for name, caption, path in PANEL_COMMANDS:
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
@@ -316,17 +316,22 @@ class Page(BasePage):
                        _onResult=f"this.SET('{ui}.pick', null)")
         self.sound_designer(pane, instrument_id)
 
-    def sound_menu_slot(self, parent, target, icon_path, caption="Choose sound"):
+    def sound_menu_slot(self, parent, target, icon_path=None, caption="Choose sound", name_path=None, **attributes):
         """A place for a sound menu that writes the chosen name to `target`. It is built again when a sound
-        is saved."""
-        parent.div(class_="sound-menu").remote("sound_menu", target=target, icon_path=icon_path, caption=caption,
-                                               saved="^saved_ids", _cachedRemote=True)
+        is saved. With `name_path`, the menu shows the sound name at that path instead of an icon."""
+        parent.div(class_="sound-menu", **attributes).remote(
+            "sound_menu", target=target, icon_path=icon_path, caption=caption, name_path=name_path,
+            saved="^saved_ids", _cachedRemote=True)
 
     @source
-    def sound_menu(self, root, target=None, icon_path=None, caption=None, **kwargs):
-        """An icon that opens the sound library as a menu."""
-        self.library_menu(self.icon_bar(root, caption).menuline(caption=caption, icon=icon(icon_path)).menu(),
-                          lambda name: f"this.SET('{target}', {json.dumps(name)})")
+    def sound_menu(self, root, target=None, icon_path=None, caption=None, name_path=None, **kwargs):
+        """The sound library as a menu. It opens from an icon, or from the sound name at `name_path`."""
+        if name_path:
+            menu = root.menu(presentation="bar", aria_label=caption, class_="sound-name").menuline(
+                caption=f"^{name_path}").menu()
+        else:
+            menu = self.icon_bar(root, caption).menuline(caption=caption, icon=icon(icon_path)).menu()
+        self.library_menu(menu, lambda name: f"this.SET('{target}', {json.dumps(name)})")
 
     def library_menu(self, menu, action):
         """The sound library in `menu`: one submenu for each category, then My sounds.
@@ -383,32 +388,32 @@ class Page(BasePage):
 
     def recorder_panel(self, panel):
         """The multitrack recorder: a title row with its toolbar, then one row for each track.
-        The toolbar has five groups: song, transport, loop, view and tracks. The arrow folds the tracks.
+        The toolbar has five groups: song, transport, loop, view and tracks.
         Every track loops on `recorder.bars`. The lanes are drawn again when `ui.recorderSignature`,
         the saved sounds or the zoom change."""
         root = panel
         head = panel.div(class_="recorder-head")
-        fold = self.icon_bar(head, "Recorder", size=18)
-        fold.menuline(caption="Show or hide the tracks", icon=icon(EXPAND_ICON), checked="^ui.recorderOpen",
-                      action="this.SET('ui.recorderOpen', !this.GET('ui.recorderOpen'))")
         head.h2("Recorder")
         song = self.toolbar_group(head, "Song")
+        song.textbox(value="^recorder.title", aria_label="Song name", class_="song-title")
         bar = self.icon_bar(song, "Song commands", size=18, count=2)
         bar.menuline(caption="New song", icon=icon(NEW_SONG_ICON),
                      action="const name = prompt('Name of the new song', 'Untitled'); if (name) this.SET('ui.newSong', name)")
         bar.menuline(caption="Import a MIDI file", icon=icon(IMPORT_ICON), action="gramlot.logic.importMidi(this)")
         transport = self.toolbar_group(head, "Transport", datapath="transport")
-        commands = self.icon_bar(transport, "Transport commands", size=18, count=3)
+        commands = self.icon_bar(transport, "Transport commands", size=18, count=2)
         commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
         commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
-        commands.menuline(caption="Record on the selected track", icon=icon(RECORD_ICON),
-                          checked="^recorder.recording",
-                          action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
+        # Record has its own bar: its icon is red, as on every recorder.
+        record = transport.menu(presentation="bar", labelPosition="tooltip", icon_size=18, icon_color=RECORD_RED,
+                                aria_label="Record", class_="icon-bar", min_width="42px")
+        record.menuline(caption="Record on the selected track", icon=icon(RECORD_ICON), checked="^recorder.recording",
+                        action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
         self.small_knob(transport, "^.bpm", "BPM", 40, 240)
-        self.small_knob(transport, "^.meter", "Beats", 2, 7)
+        self.number_field(transport, "^.meter", "Beats", 2, 7)
         transport.div("^ui.position", class_="position", aria_label="Bar and beat")
         loop = self.toolbar_group(head, "Loop")
-        self.small_knob(loop, "^recorder.bars", "Bars", 1, MAX_BARS)
+        self.number_field(loop, "^recorder.bars", "Bars", 1, MAX_BARS)
         self.icon_bar(loop, "Metronome", size=18).menuline(
             caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
             action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
@@ -426,7 +431,6 @@ class Page(BasePage):
         tracks = self.toolbar_group(head, "Tracks")
         self.sound_menu_slot(tracks, "ui.addTrack", ADD_ICON, "Add track")
         panel.div("^ui.importStatus", class_="import-status", aria_live="polite")
-        root.dataSetter("ui.recorderOpen", True)
         root.dataRpc("new_song", name="^ui.newSong", _if="name", _onResult="this.SET('ui.newSong', null)")
         root.dataRpc("import_midi", song="^ui.import", _if="song",
                      _onResult="this.SET('ui.import', null); this.SET('ui.importStatus', result)",
@@ -444,7 +448,7 @@ class Page(BasePage):
         root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
                      _onResult="this.SET('ui.removeTrack', null)")
         panel.dataSetter("ui.zoom", ZOOM_DEFAULT)
-        panel.div(class_="recorder-lanes", hidden="^ui.recorderOpen:=!{}").remote(
+        panel.div(class_="recorder-lanes").remote(
             "recorder_lanes", signature="^ui.recorderSignature", saved="^saved_ids", zoom="^ui.zoom",
             _cachedRemote=True)
 
@@ -520,9 +524,11 @@ class Page(BasePage):
                              width=event.get_item("length") * LANE_BEAT, height=step, class_="lane-note")
         lane.div(class_="lane-playhead")
 
-    def display(self, readouts, ui):
-        """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""
-        readouts.div("^.preset", lbl="Sound", class_="readout")
+    def display(self, readouts, instrument_id):
+        """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift).
+        A click on the sound opens the library: the chosen sound loads into the instrument."""
+        ui = f"ui.{instrument_id}"
+        self.sound_menu_slot(readouts, f"{ui}.pick", name_path=f"instruments.{instrument_id}.preset", lbl="Sound")
         readouts.div("^.note", lbl="Note", class_="readout")
         readouts.div("^.midi", lbl="MIDI", class_="readout")
         readouts.div("^.intensity", lbl="Intensity", class_="readout")
@@ -535,8 +541,11 @@ class Page(BasePage):
         self.knob(keys, ".velocity", "Key velocity", 1, 127, 1)
         self.knob(keys, ".transpose", "Octave", -2, 2, 1)
         synth = panel.div(datapath=".synth", class_="modules")
-        envelope = self.module(synth, "Envelope")
+        # Four knobs on one row, closer together, so the Envelope is as high as the other modules.
+        envelope = self.module(synth, "Envelope", columns=4)
         self.knob(envelope, ".attack", "Attack ms", 0, 2000, 10)
+        self.knob(envelope, ".decay", "Decay ms", 0, 5000, 10)
+        self.knob(envelope, ".sustain", "Sustain %", 0, 100, 1)
         self.knob(envelope, ".release", "Release ms", 0, 3000, 10)
         filter_ = self.module(synth, "Filter")
         self.knob(filter_, ".cutoff", "Cutoff Hz", 100, 12000, 50)
@@ -553,11 +562,11 @@ class Page(BasePage):
         knobs.knob(value=f"^{path}", min=minimum, max=maximum, step=step, lbl=label, lbl_position="BC",
                    showValue=True, live=True, **options)
 
-    def module(self, parent, title):
-        """A titled panel section with a formlet of knobs."""
+    def module(self, parent, title, columns=2):
+        """A titled panel section with a formlet of knobs on `columns` columns."""
         section = parent.section(class_="module")
         section.h2(title)
-        return section.formlet(columns=2, class_="knobs")
+        return section.formlet(columns=columns, class_="knobs")
 
     def layer(self, section, instrument_id, label, removable):
         """One compact oscillator block: on/off, remove, waveform, octave, detune and level."""

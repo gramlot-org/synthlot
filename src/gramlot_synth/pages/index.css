@@ -1,17 +1,25 @@
 /* Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
+
+/* -- Tokens --------------------------------------------------------------------------------------- */
 :root {
-    /* Graphite surfaces, one orange accent. */
+    /* Graphite surfaces, one orange accent, one red for Record. */
     --synth-body: #1b1b1d;
     --synth-panel: #262628;
     --synth-panel-edge: #38383b;
     --synth-ink: #ececec;
+    --synth-label: #b4b4b8;
     --synth-muted: #9a9a9e;
     --synth-accent: #ff8a1f;
-    --synth-warm: #ff8a1f;
     --synth-accent-soft: #ff8a1f40;
+    --synth-screen: #120c06;
+    --synth-screen-edge: #3d2612;
+    /* One gutter for every edge of the page and one gap between blocks. */
+    --synth-gutter: 12px;
+    --synth-gap: 8px;
 }
 body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 70%); color: var(--synth-ink); }
 .synth-frame {
+    font-size: 13px;
     /* Gramlot theme tokens: widgets inside the synth follow the graphite and orange palette. */
     --gramlot-background: var(--synth-body); --gramlot-surface: var(--synth-panel); --gramlot-surface-subtle: #2e2e31;
     --gramlot-ink: var(--synth-ink); --gramlot-text-secondary: var(--synth-muted);
@@ -20,240 +28,150 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 
     --gramlot-focus-ring: var(--synth-accent);
     --gramlot-tree-selected-background: var(--synth-accent-soft); --gramlot-tree-selected-color: var(--synth-accent);
     --gramlot-switch-on: var(--synth-accent); --gramlot-switch-off: #4a4a4e; --gramlot-switch-thumb: #ececec;
-    --gramlot-drawer-background: var(--synth-warm); --gramlot-drawer-color: #1b1b1d; --gramlot-drawer-opacity: .85; --gramlot-drawer-font-size: 10px; --gramlot-drawer-label-hover-scale: 1.2;
-    --gramlot-drawer-active-opacity: 1;
-    /* Closed drawer handles always show their label, not only on hover. */
+    /* Drawer handles (Chat, Recorder): always labelled, large enough to read. */
+    --gramlot-drawer-background: var(--synth-accent); --gramlot-drawer-color: #1b1b1d; --gramlot-drawer-opacity: .85;
+    --gramlot-drawer-font-size: 12px; --gramlot-drawer-label-hover-scale: 1.1; --gramlot-drawer-active-opacity: 1;
     --gramlot-drawer-reveal: 1; }
-.stage { padding: .75rem; overflow: auto; }
 
-.synth { max-inline-size: 72rem; margin-inline: auto; padding: .75rem 1rem 1rem; border-radius: 16px;
-    background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); border: 1px solid #3c3c40;
-    box-shadow: 0 30px 60px #0009, inset 0 1px 0 #ffffff14; display: grid; gap: .6rem; }
+/* Section titles: one style for the page title, the panel names and the group names. */
+.room-bar h1, .synth-header h2 { margin: 0; letter-spacing: .25em; text-transform: uppercase; font-weight: 600;
+    color: var(--synth-ink); }
+.room-bar h1 { font-size: .9rem; }
+.synth-header h2 { flex: none; font-size: .85rem; }
+.block h2, .recorder-head > h2, .module h2, .group-label { margin: 0; font-size: .66rem; letter-spacing: .16em;
+    text-transform: uppercase; font-weight: 600; color: var(--synth-label); }
 
-.synth-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.synth-header h2, .room-bar h1 { margin: 0; font-size: 1.15rem; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; color: var(--synth-ink); }
-.display { flex: 1 1 auto; min-inline-size: 18rem; padding: .3rem .8rem; border-radius: 8px; background: #120c06; border: 1px solid #3d2612;
-    box-shadow: inset 0 2px 8px #000c; font-family: ui-monospace, Menlo, monospace; color: var(--synth-accent); }
-.display label { color: #a35a17; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; }
-.display #note, .display #midi, .display #intensity, .display #hold { font-size: 1.1rem; min-block-size: 1.3rem; text-shadow: 0 0 8px #ff8a1f80; }
+/* -- Top bar: the title on the left, Master on the right -------------------------------------------- */
+.room-bar { display: flex; align-items: center; gap: var(--synth-gap); padding: 6px var(--synth-gutter); }
+.room-bar h1 { margin-inline-end: auto; }
+.block { display: flex; align-items: center; gap: var(--synth-gap); padding: 4px 10px; border-radius: 10px;
+    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.small-knob, .small-field { display: flex; align-items: center; gap: 6px; color: var(--synth-label); font-size: .72rem; }
+.small-field gramlot-number-text-box { inline-size: 4.2em; --gramlot-field-height: 28px; }
+.icon-bar { flex: none; inline-size: auto; color: var(--synth-ink); }
 
-.panel { display: flex; flex-wrap: wrap; gap: .75rem; align-items: stretch; }
+/* -- Stage: the instrument panels, full width ------------------------------------------------------ */
+.stage { box-sizing: border-box; padding: var(--synth-gutter); overflow: auto; -webkit-user-select: none; user-select: none; }
+.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--synth-gap); }
+.add-instrument { box-sizing: border-box; margin-block-start: var(--synth-gap); padding: 10px; border-radius: 12px; text-align: center;
+    border: 1px dashed #4a4a4e; background: transparent; color: var(--synth-muted); font: 600 .78rem system-ui;
+    letter-spacing: .08em; cursor: pointer; }
+.add-instrument:hover, .add-instrument:focus-visible { outline: none; color: var(--synth-accent); border-color: var(--synth-accent); }
+.keys-hint { margin: var(--synth-gap) 0 0; font-size: .72rem; color: var(--synth-muted); text-align: center; }
+
+/* -- Instrument panel ---------------------------------------------------------------------------- */
+.synth { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; display: grid; gap: var(--synth-gap);
+    padding: 8px 12px 12px; border-radius: 12px; background: linear-gradient(180deg, #2b2b2e, var(--synth-body));
+    border: 1px solid #3c3c40; box-shadow: 0 30px 60px #0009, inset 0 1px 0 #ffffff14; }
+.synth:focus { outline: none; }
+.synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
+/* The header: name, display, then the commands at the right end. */
+.synth-header { display: flex; align-items: center; gap: 16px; }
+.panel-commands { display: flex; align-items: center; flex: none; margin-inline-start: auto; }
+
+/* The display: every value in the same face, colour and height; an empty value shows a dash. */
+.display { flex: 0 1 640px; min-inline-size: 0; padding: 4px 12px 6px; border-radius: 8px; background: var(--synth-screen);
+    border: 1px solid var(--synth-screen-edge); box-shadow: inset 0 2px 8px #000c;
+    font-family: ui-monospace, Menlo, monospace; color: var(--synth-accent); align-items: end; }
+.display label { color: #a35a17; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; }
+.display .readout, .display .sound-menu { display: flex; align-items: center; block-size: 26px; min-inline-size: 0;
+    font-size: .95rem; text-shadow: 0 0 8px #ff8a1f80; }
+.display .readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.display .readout:empty::after { content: "–"; }
+/* The sound name opens the library. The bar keeps room for the longest factory name, so a longer
+   name never moves into the » overflow. */
+.display .sound-name { min-inline-size: 11rem; font-family: inherit; font-size: .95rem; color: var(--synth-accent);
+    --gramlot-ink: var(--synth-accent); --gramlot-menubar-gap: 0; --gramlot-menu-bar-padding: 0; }
+.display .sound-name:hover { background: #ff8a1f1a; border-radius: 4px; }
+
+/* The modules: one row, each module as wide as its share of the row. */
+.panel { display: flex; flex-wrap: wrap; gap: var(--synth-gap); align-items: stretch; }
 .modules { display: contents; }
 .panel .module { flex: 1 1 0; min-inline-size: max-content; }
-.sounds-drawer { background: #1e1e20; padding: 1rem; overflow: auto; border-inline-end: 1px solid var(--synth-panel-edge); display: grid; gap: .6rem; align-content: start; }
-gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
-.module { padding: .35rem .6rem .4rem; border-radius: 12px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge);
+.module { padding: 4px 8px 6px; border-radius: 9px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge);
     box-shadow: inset 0 1px 0 #ffffff0d; }
-.module h2, .scope h2 { margin: 0 0 .3rem; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); font-weight: 600; }
-.knobs { color: var(--synth-warm); justify-items: center; --gramlot-label-gap: 0; --gramlot-formlet-gap: 4px 12px; }
-.knobs label { color: var(--synth-muted); font-size: .72rem; }
+.module h2 { margin-block-end: 2px; }
+.knobs { color: var(--synth-accent); justify-items: center; --gramlot-label-gap: 0; --gramlot-formlet-gap: 2px 4px; }
+.knobs label { color: var(--synth-label); font-size: .7rem; }
 .waveforms { color: var(--synth-ink); display: grid; gap: .35rem; }
 
-.scope-drawer { background: #151516; padding: .75rem; }
-.scopes { display: grid; grid-template-columns: 1fr 1fr 220px; gap: .75rem; }
-.lissajous-plot { display: block; inline-size: 100%; block-size: 200px; }
-.lissajous-axis { stroke: #3a3a3e; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.lissajous-trace { fill: none; stroke: var(--synth-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.scope { padding: .75rem 1rem; border-radius: 12px; background: #111112; border: 1px solid #2c2c2f; box-shadow: inset 0 2px 10px #000a; }
-
-.keybed { padding: 10px 10px 6px; border-radius: 10px; background: linear-gradient(180deg, #0e0e0f, #1d1d1f); box-shadow: inset 0 4px 10px #000c; }
-.keyboard { display: block; inline-size: 100%; block-size: auto; touch-action: none; user-select: none; }
+/* The keyboard: as wide as the panel, at most 200px high. */
+.keybed { padding: 6px 8px 4px; border-radius: 10px; background: linear-gradient(180deg, #0e0e0f, #1d1d1f);
+    box-shadow: inset 0 4px 10px #000c; }
+.keyboard { display: block; inline-size: 100%; block-size: auto; max-block-size: 200px; touch-action: none; user-select: none; }
 .key { cursor: pointer; transition: fill .05s; }
-
 .key.white { stroke: #9a9a94; stroke-width: 1; }
 .key.black { stroke: #000; stroke-width: 1; filter: drop-shadow(0 3px 2px #0008); }
 .key-label { fill: #9a9a94; font: 600 10px ui-monospace, Menlo, monospace; pointer-events: none; }
+/* A held note and a track note light the key in the same way. */
+.key.white.on, .key.white.playing { fill: #ffc58f; }
+.key.black.on, .key.black.playing { fill: #c45f08; }
 
-.sound-drawer { background: #1e1e20; padding: 1rem; overflow: auto; border-inline-start: 1px solid var(--synth-panel-edge); }
-.drawer-title { margin: 0 0 .75rem; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: var(--synth-ink); }
-.layer { margin-block-end: .75rem; padding: .75rem; border-radius: 10px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
-.layer h3 { margin: 0; font-size: .72rem; letter-spacing: .15em; text-transform: uppercase; color: var(--synth-muted); }
-.layer-head { display: flex; justify-content: space-between; align-items: center; margin-block-end: .5rem; }
-.layer .waveforms { display: block; margin-block-end: .5rem; }
-.layer:last-child h3 { margin-block-end: .5rem; }
-
-@media (max-width: 900px) {
-    .scopes { grid-template-columns: 1fr; }
-}
-@media (max-width: 520px) {
-    .stage { padding: .5rem; }
-    .synth { padding: 1rem; }
-}
-.key.white.on { fill: #ffc58f; }
-.key.black.on { fill: #c45f08; }
-/* A drag across the keys must not select the page text. */
-.stage { -webkit-user-select: none; user-select: none; }
-.keys-hint { margin: -.3rem 0 0; font-size: .7rem; color: var(--synth-muted); opacity: .9; text-align: center; }
-.synth-header h2 { flex: none; }
-
-/* The page: a bar with the commands and the Master panel, then the panels. */
-.stage { block-size: 100vh; box-sizing: border-box; }
-.room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
-.room-bar h1 { flex: none; }
-.room-bar > .transport { margin-inline-start: auto; }
-.audio-button { font-weight: 600; }
-.master, .transport { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
-    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); color: var(--synth-accent); }
-.master h2, .transport h2 { margin: 0; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); }
-.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 72rem; margin-inline: auto; }
-/* The panel keeps the width of the column: a long sound name never widens it. */
-.panels .synth { inline-size: 100%; box-sizing: border-box; min-inline-size: 0; }
-.synth-header { flex-wrap: nowrap; }
-.synth-header .display { flex: 1 1 0; min-inline-size: 0; }
-.readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
-.synth:focus { outline: none; }
-.synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
-.icon-bar { flex: none; inline-size: auto; color: var(--synth-ink); }
-.layer-head { gap: .5rem; }
-/* Palettes: the Sound and Design windows of each instrument and the scopes of the Master panel. */
+/* -- Palettes: Design and the scopes ------------------------------------------------------------- */
 .palette { --gramlot-surface: #1e1e20; color: var(--synth-ink); }
 .palette-body { padding: .6rem; overflow: auto; display: grid; gap: .5rem; align-content: start; background: #1e1e20; }
-.palette .lissajous-plot { block-size: 100%; }
-
-/* The sound menu sits before the other icons of a toolbar. */
-.panel-commands, .palette-toolbar { display: flex; align-items: center; flex: none; }
-.palette-toolbar { gap: .25rem; padding: .2rem .4rem; background: #1e1e20; }
+.palette-toolbar { display: flex; align-items: center; flex: none; gap: .25rem; padding: .2rem .4rem; background: #1e1e20; }
 .palette-toolbar > .icon-bar { flex: 1 1 auto; }
-/* Oscillator blocks: 132px each, as many in a row as the palette width allows. A wider palette adds
-   columns; the blocks keep their size. Four columns need about 580px. */
+.lissajous-plot { display: block; inline-size: 100%; block-size: 100%; }
+.lissajous-axis { stroke: #3a3a3e; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lissajous-trace { fill: none; stroke: var(--synth-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+/* Oscillator blocks: 132px each, as many in a row as the palette width allows. */
 .oscillator-grid { display: grid; grid-template-columns: repeat(auto-fill, 132px); gap: .4rem; }
-.layer.compact { margin: 0; padding: .35rem .45rem; border-radius: 8px; }
-.layer.compact .layer-head { margin-block-end: .2rem; }
-.layer.compact .layer-head h3 { flex: 1 1 auto; font-size: .65rem; letter-spacing: .1em; }
-.layer.compact .waveforms { margin-block-end: .2rem; }
-.layer.compact .knobs { --gramlot-formlet-gap: 2px 4px; }
-.layer.compact .knobs label { font-size: .6rem; }
+.layer { padding: .35rem .45rem; border-radius: 8px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.layer h3 { margin: 0; flex: 1 1 auto; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--synth-label); }
+.layer-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-block-end: .2rem; }
+.layer .waveforms { display: block; margin-block-end: .2rem; }
+.layer .knobs { --gramlot-formlet-gap: 2px 4px; }
+.layer .knobs label { font-size: .62rem; }
 
-.focus-icon { inline-size: 26px; block-size: 26px; flex: none; visibility: hidden; }
-.focus-icon.on { visibility: visible; }
-
-.transport .position { min-inline-size: 3.5em; font: 600 1rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
-/* A track note lights its key like a held note. */
-.key.white.playing { fill: #ffc58f; }
-.key.black.playing { fill: #c45f08; }
-/* The recorder: one row for each track, a header and a lane on the common time line. */
-.recorder-lanes { display: grid; gap: 4px; }
-.track { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 6px; align-items: stretch; }
-.track-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px;
-    padding: 4px 6px; border-radius: 6px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
-.ruler .track-head { visibility: hidden; padding: 0; border: 0; }
-.track-name { font-weight: 600; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.track-instrument { grid-column: 1; color: var(--synth-accent); font-size: .7rem; white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; }
-.track-head .icon-bar { grid-column: 2; grid-row: 2; }
-.track-head .track-name { grid-column: 1 / -1; }
-.lane { position: relative; min-inline-size: 0; }
-.lane-plot { display: block; inline-size: 100%; block-size: 44px; background: #120c06; border: 1px solid #3d2612;
-    border-radius: 6px; }
-.ruler-scale { display: grid; padding-inline: 1px; }
-.ruler-text { color: var(--synth-muted); font: 600 .7rem ui-monospace, Menlo, monospace; padding-inline-start: 3px;
-    border-inline-start: 1px solid #6b3d14; }
-.lane-beat { stroke: #2a1a0c; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.lane-bar { stroke: #6b3d14; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.lane-note { fill: var(--synth-accent); stroke: #120c06; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.lane-playhead { display: none; position: absolute; inset-block: 0; inline-size: 2px; background: #fff8; pointer-events: none; }
-.lanes-empty { color: var(--synth-muted); font-size: .8rem; margin: .5rem 0; }
-.toolbar-label { color: var(--synth-muted); font-size: .75rem; }
-
-/* The recorder panel: between the bar and the instruments, as wide as an instrument panel. */
-.recorder { max-inline-size: 72rem; margin: 0 auto 1rem; padding: .6rem .8rem .8rem; border-radius: 16px;
-    background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); border: 1px solid #3c3c40; display: grid; gap: .5rem; }
-.recorder[hidden] { display: none; }
-.recorder-head { display: flex; align-items: center; gap: .75rem; }
-.recorder-head h2 { margin: 0; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: var(--synth-muted); }
-.recorder-head .icon-bar { flex: 1 1 auto; }
-.track-instrument { grid-column: 1; grid-row: 2; min-inline-size: 0; overflow: hidden; color: var(--synth-accent); font-size: .75rem;
-    --gramlot-menu-bar-padding: 0; }
-
-/* Compact layout: the page is a border container. The bar is one row; the recorder region and the
-   instruments share the rest, with a splitter between them. Nothing scrolls the whole page. */
-.synth-frame { font-size: 13px; }
-.room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-inline-size: none; margin: 0;
-    padding: .35rem .8rem; }
-.room-bar h1 { font-size: .9rem; letter-spacing: .25em; margin-inline-end: auto; }
-.room-bar > .transport { margin-inline-start: 0; }
-.block { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .2rem .55rem; border-radius: 10px;
-    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
-.block h2 { margin: 0; font-size: .62rem; letter-spacing: .16em; text-transform: uppercase; color: var(--synth-muted); }
-.small-knob { display: flex; align-items: center; gap: .3rem; color: var(--synth-muted); font-size: .68rem; }
-.transport .position { min-inline-size: 3em; font-size: .85rem; }
-.icon-bar { flex: none; }
-.stage { padding: .5rem .8rem; overflow: auto; block-size: auto; }
-/* The recorder region. */
-.recorder { max-inline-size: none; margin: 0; padding: .4rem .8rem; border-radius: 0; border: 0;
-    border-block-end: 1px solid var(--synth-panel-edge); overflow: auto; display: block; }
-.recorder-head { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .3rem; }
-.recorder-head h2 { font-size: .62rem; }
-.recorder-head .icon-bar { flex: none; }
-.push-end { margin-inline-start: auto; }
-.text-menu { color: var(--synth-ink); font-size: .72rem; }
-.recorder-lanes { gap: 3px; }
-.track { grid-template-columns: 300px minmax(0, 1fr); gap: 5px; }
-.track-head { display: flex; align-items: center; gap: .3rem; padding: 1px 4px; }
-.track-head .track-name { flex: 1 1 auto; min-inline-size: 0; font-size: .75rem; --gramlot-field-height: 24px;
-    --gramlot-field-background: transparent; --gramlot-border-control: transparent; }
-.track-instrument { flex: none; max-inline-size: 110px; font-size: .72rem; }
-.lane-plot { block-size: 30px; }
-.ruler .track-head { padding: 0; }
-/* The instrument panel. */
-.synth { padding: .45rem .7rem .6rem; gap: .4rem; border-radius: 12px; }
-.synth-header { gap: .6rem; }
-.synth-header h2 { font-size: .85rem; letter-spacing: .25em; }
-.synth-header .display { max-inline-size: 560px; padding: .15rem .6rem; }
-.display #note, .display .readout { font-size: .9rem; }
-.panel { gap: .5rem; }
-.module { padding: .25rem .45rem .3rem; border-radius: 9px; }
-.module h2 { font-size: .6rem; margin-block-end: .1rem; }
-.knobs label { font-size: .62rem; }
-.keybed { padding: 6px 8px 4px; }
-.keys-hint { margin: .3rem 0 0; }
+/* -- Recorder: a drawer at the bottom ------------------------------------------------------------- */
+.recorder { box-sizing: border-box; block-size: 100%; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px var(--synth-gutter); background: linear-gradient(180deg, #2b2b2e, var(--synth-body));
+    border-block-start: 1px solid #3c3c40; }
+.recorder-head { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--synth-gap); }
 .recorder-head > * { flex: none; }
-.text-menu { inline-size: auto; }
-.track-head .icon-bar, .track-head .track-instrument { flex: none; }
-.track-head .track-name { min-inline-size: 70px; }
-/* The header of a track: the name field, the sound menu and the four icons, each with its own width. */
-.track { grid-template-columns: 360px minmax(0, 1fr); }
-.track-head .track-name { flex: 0 0 110px; min-inline-size: 0; inline-size: 110px; overflow: hidden; }
-.track-head .track-instrument { flex: 0 0 100px; max-inline-size: 100px; overflow: hidden; }
-.track-head .icon-bar { margin-inline-start: auto; }
-.track { grid-template-columns: 390px minmax(0, 1fr); }
-.track-head .track-instrument { flex: 0 0 130px; max-inline-size: 130px; }
-/* Zoom: the lanes have a width in pixels and scroll sideways; the track headers stay on the left. */
-.recorder-lanes { overflow-x: auto; overflow-y: hidden; padding-block-end: 4px; }
-.recorder-lanes .track { inline-size: max-content; }
-.recorder-lanes .track-head { position: sticky; inset-inline-start: 0; z-index: 2; background: #29292c; }
-.ruler .track-head { background: #29292c; visibility: visible; }
-.lane-plot { block-size: 36px; inline-size: 100%; }
-.ruler-scale { display: grid; padding: 0; }
-.ruler-text { overflow: hidden; white-space: nowrap; }
-
-/* The song name in the bar. */
-.song-title { inline-size: 260px; --gramlot-field-background: transparent; --gramlot-border-control: #3c3c40;
-    font-size: .9rem; }
-/* The recorder section: a title row with the grouped toolbar, then the tracks; its height follows them. */
-.stage .recorder { max-inline-size: none; margin: 0 0 .7rem; padding: .4rem .7rem .5rem; border-radius: 14px;
-    border: 1px solid #3c3c40; background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); display: grid; gap: .35rem;
-    overflow: visible; }
-.recorder-head { display: flex; flex-wrap: wrap; align-items: stretch; gap: .45rem; margin: 0; }
-.recorder-head > h2 { align-self: center; margin: 0 .3rem 0 0; font-size: .7rem; letter-spacing: .2em; }
-.toolbar-group { display: flex; align-items: center; gap: .4rem; padding: .15rem .5rem .2rem; border-radius: 9px;
-    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); position: relative; padding-block-start: .85rem; }
-.group-label { position: absolute; inset-block-start: .12rem; inset-inline-start: .55rem; font-size: .52rem;
-    letter-spacing: .16em; text-transform: uppercase; color: var(--synth-muted); }
-.import-status { color: var(--synth-muted); font-size: .72rem; }
+.recorder-head > h2 { align-self: center; margin-inline-end: 4px; }
+.toolbar-group { position: relative; display: flex; align-items: center; gap: var(--synth-gap); padding: 16px 10px 4px;
+    border-radius: 9px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.group-label { position: absolute; inset-block-start: 3px; inset-inline-start: 10px; }
+.song-title { inline-size: 200px; font-size: .85rem; --gramlot-field-height: 28px; }
+.position { min-inline-size: 3em; font: 600 .85rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
+.text-menu { inline-size: auto; color: var(--synth-ink); font-size: .75rem; }
+.toolbar-label, .import-status { color: var(--synth-muted); font-size: .75rem; }
 .import-status:empty { display: none; }
-.recorder-lanes { max-block-size: 380px; overflow: auto; }
-.recorder-lanes[hidden] { display: none; }
-.ruler-row { display: grid; gap: 5px; inline-size: max-content; }
-.ruler-head { position: sticky; inset-inline-start: 0; z-index: 2; background: #29292c; }
-/* A track: a click selects it; the selected track has an orange outline. */
-.recorder-lanes .track { cursor: pointer; border-radius: 8px; }
-.recorder-lanes .track.selected .track-head { border-color: var(--synth-accent); box-shadow: inset 3px 0 0 var(--synth-accent); }
-.recorder-lanes .track.selected .lane-plot { border-color: var(--synth-accent); }
+
+/* The tracks fill the rest of the drawer and scroll; the track headers stay on the left. */
+.recorder-lanes { flex: 1 1 auto; min-block-size: 0; display: grid; align-content: start; gap: 3px; overflow: auto;
+    padding-block-end: 4px; }
+.lanes-empty { color: var(--synth-muted); font-size: .8rem; margin: .5rem 0; }
+.track, .ruler-row { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 5px; inline-size: auto;
+    min-inline-size: 100%; }
+.track { align-items: stretch; cursor: pointer; border-radius: 8px; }
+.track-head, .ruler-head { position: sticky; inset-inline-start: 0; z-index: 2; background: #29292c; }
+.track-head { display: flex; align-items: center; gap: .3rem; padding: 1px 4px; border-radius: 6px;
+    border: 1px solid var(--synth-panel-edge); }
+.track-head .track-name { flex: 0 0 110px; inline-size: 110px; min-inline-size: 0; overflow: hidden; font-weight: 600;
+    font-size: .75rem; --gramlot-field-height: 24px; --gramlot-field-background: transparent;
+    --gramlot-border-control: transparent; }
+.track-head .track-instrument { flex: 1 1 130px; max-inline-size: 130px; min-inline-size: 0; overflow: hidden;
+    color: var(--synth-accent); font-size: .72rem; --gramlot-menu-bar-padding: 0; }
+.track.selected .track-head { border-color: var(--synth-accent); box-shadow: inset 3px 0 0 var(--synth-accent); }
+.track.selected .lane-plot { border-color: var(--synth-accent); }
 .mute-button { flex: none; inline-size: 26px; block-size: 22px; padding: 0; font: 700 .7rem ui-monospace, Menlo, monospace;
     color: var(--synth-muted); background: #1f1f21; border: 1px solid #4a4a4e; border-radius: 5px; cursor: pointer; }
 .mute-button.on { color: #1b1b1d; background: var(--synth-accent); border-color: var(--synth-accent); }
 .more-menu { flex: none; }
-.track-head .track-instrument { flex: 1 1 130px; }
-.track { grid-template-columns: 340px minmax(0, 1fr); }
-.recorder-lanes .track, .ruler-row { inline-size: auto; min-inline-size: 100%; }
+.ruler-scale { display: grid; padding: 0; }
+.ruler-text { overflow: hidden; white-space: nowrap; color: var(--synth-muted); font: 600 .7rem ui-monospace, Menlo, monospace;
+    padding-inline-start: 3px; border-inline-start: 1px solid #6b3d14; }
+.lane { position: relative; min-inline-size: 0; }
+.lane-plot { display: block; inline-size: 100%; block-size: 36px; background: var(--synth-screen);
+    border: 1px solid var(--synth-screen-edge); border-radius: 6px; }
+.lane-beat { stroke: #2a1a0c; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-bar { stroke: #6b3d14; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-note { fill: var(--synth-accent); stroke: var(--synth-screen); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-playhead { display: none; position: absolute; inset-block: 0; inline-size: 2px; background: #fff8; pointer-events: none; }
+
+@media (max-width: 520px) {
+    :root { --synth-gutter: 8px; }
+}
