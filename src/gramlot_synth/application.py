@@ -122,7 +122,7 @@ class SynthApplication(Application):
                         layers: dict[str, dict[str, Any]] | None = None,
                         keyboard: dict[str, int] | None = None, page: str | None = None) -> dict:
         """Set knobs of an instrument. The page shows the new values.
-        sound: attack 0-2000 ms, release 0-3000 ms, cutoff 100-12000 Hz, resonance 0.1-20, volume 0-100,
+        sound: attack 0-2000 ms, decay 0-5000 ms, sustain 0-100 % of the peak, release 0-3000 ms, cutoff 100-12000 Hz, resonance 0.1-20, volume 0-100,
         balance -100..100, vibratoRate 0.5-12 Hz, vibratoDepth 0-100 cents.
         layers: maps an existing oscillator (see list_instruments) to on (bool), waveform (sine, triangle,
         sawtooth, square), octave -2..2, detune -50..50 cents, level 0-100.

@@ -9,14 +9,16 @@ WAVEFORMS = ("sine", "triangle", "sawtooth", "square")
 DEFAULT_SOUND = "Init saw"
 
 
-def sound(attack, release, cutoff, resonance, volume, layers, vibrato=(5, 0)):
+def sound(attack, release, cutoff, resonance, volume, layers, vibrato=(5, 0), decay=0, sustain=100):
     """One sound: envelope, filter, volume, its oscillator layers and vibrato.
 
     Each layer is (waveform, octave, detune in cents, level). `vibrato` is (rate in Hz, depth in cents).
+    After the attack, the level falls in about `decay` ms to `sustain` percent of the peak.
+    With `sustain` 100 the level stays at the peak and `decay` has no effect.
     """
     rate, depth = vibrato
-    result = Bag(dict(attack=attack, release=release, cutoff=cutoff, resonance=resonance, volume=volume,
-                      balance=0, vibratoRate=rate, vibratoDepth=depth))
+    result = Bag(dict(attack=attack, decay=decay, sustain=sustain, release=release, cutoff=cutoff,
+                      resonance=resonance, volume=volume, balance=0, vibratoRate=rate, vibratoDepth=depth))
     oscillators = Bag()
     for index, (waveform, octave, detune, level) in enumerate(layers, start=1):
         oscillators.set_item(f"osc{index}", Bag(dict(on=True, waveform=waveform, octave=octave,
@@ -27,6 +29,9 @@ def sound(attack, release, cutoff, resonance, volume, layers, vibrato=(5, 0)):
 
 FACTORY = {
     "Keys": {
+        "Acoustic piano": lambda: sound(2, 1200, 5000, 1, 70,
+                                        [("triangle", 0, 0, 80), ("sawtooth", 0, 2, 20), ("sine", 1, -3, 30),
+                                         ("sine", -1, 0, 25)], decay=3000, sustain=0),
         "Organ": lambda: sound(5, 150, 9000, 0.7, 65, [("sine", 0, 0, 80), ("sine", 1, 0, 50), ("sine", -1, 0, 60)]),
         "Electric piano": lambda: sound(5, 700, 4000, 1, 70, [("sine", 0, 0, 80), ("triangle", 1, 3, 25)]),
         "Clav": lambda: sound(2, 150, 3500, 3, 65, [("square", 0, 0, 60), ("triangle", 1, 0, 40)]),

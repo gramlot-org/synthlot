@@ -40,6 +40,19 @@ def test_add_instrument_copies_the_sound(room):
     assert room.data.get_item(f"sounds.{label}.cutoff") == 4000
 
 
+def test_envelope_decay_and_sustain(room):
+    room.add_instrument(sound="Acoustic piano")
+    assert room.data.get_item("instruments.i1.synth.decay") == 3000
+    assert room.data.get_item("instruments.i1.synth.sustain") == 0
+    room.select_sound("i1", "Organ")
+    # A sound without a decay holds the peak.
+    assert room.data.get_item("instruments.i1.synth.sustain") == 100
+    room.set_knobs("i1", sound={"decay": 800, "sustain": 40})
+    assert room.data.get_item("instruments.i1.synth.decay") == 800
+    with pytest.raises(ValueError, match="sustain"):
+        room.set_knobs("i1", sound={"sustain": 120})
+
+
 def test_select_sound(room):
     room.add_instrument()
     room.select_sound("i1", "Organ")

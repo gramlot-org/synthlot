@@ -151,10 +151,9 @@ class Instrument {
         const voice = this.startVoice(when, midi, intensity, synth);
         const release = synth.getItem('release') / 1000;
         voice.start = when;
-        // The release starts from the level of the note: at scheduling time the gain is still 0.
+        // The release starts from the level of the note at its end: at scheduling time the gain is still 0.
         const end = when + Math.max(seconds, 0.01);
-        const level = intensity / 127 * 0.5;
-        voice.envelope.gain.setValueAtTime(level, end);
+        voice.envelope.gain.setValueAtTime(this.envelopeAt(synth, intensity / 127 * 0.5, end - when), end);
         voice.envelope.gain.linearRampToValueAtTime(0, end + Math.max(0.005, release));
         for (const oscillator of voice.oscillators) oscillator.stop(end + Math.max(0.005, release) + 0.05);
         this.scheduled.add(voice);
@@ -200,14 +199,46 @@ class Instrument {
         this.activeUntil = this.voices.size ? Infinity : now + release + 0.2;
     }
 
-    /** One note: the active layers mixed into one envelope that rises to the intensity. */
+    /** The envelope stages of `synth` in seconds, and the sustain as a fraction of the peak.
+     * The decay is exponential: its time constant is a third of `decay`, so the level is near the sustain
+     * at the end of `decay`. Sounds without decay and sustain hold the peak. */
+    envelopeStages(synth) {
+        return {
+            attack: Math.max(0.005, synth.getItem('attack') / 1000),
+            decay: (synth.getItem('decay') ?? 0) / 1000,
+            sustain: (synth.getItem('sustain') ?? 100) / 100,
+        };
+    }
+
+    /** The level of the envelope `elapsed` seconds after the note start, before the release. */
+    envelopeAt(synth, peak, elapsed) {
+        const {attack, decay, sustain} = this.envelopeStages(synth);
+        if (elapsed < attack) return peak * elapsed / attack;
+        if (sustain >= 1) return peak;
+        if (decay <= 0) return peak * sustain;
+        return peak * (sustain + (1 - sustain) * Math.exp(-(elapsed - attack) / (decay / 3)));
+    }
+
+    /** From `time`, the level falls from its current value to `peak` × sustain, over the decay. */
+    scheduleDecay(gain, synth, peak, time) {
+        const {decay, sustain} = this.envelopeStages(synth);
+        if (sustain >= 1) return;
+        if (decay <= 0) gain.setValueAtTime(peak * sustain, time);
+        else gain.setTargetAtTime(peak * sustain, time, decay / 3);
+    }
+
+    /** One note: the active layers mixed into one envelope. It rises to the intensity in the attack,
+     * then falls to the sustain level in the decay. */
     startVoice(now, midi, intensity, synth) {
         const context = this.mixer.context;
         const frequency = 440 * 2 ** ((midi - 69) / 12);
         this.mixer.noteStarted(frequency);
         const envelope = context.createGain();
+        const peak = intensity / 127 * 0.5;
+        const {attack} = this.envelopeStages(synth);
         envelope.gain.setValueAtTime(0, now);
-        envelope.gain.linearRampToValueAtTime(intensity / 127 * 0.5, now + Math.max(0.005, synth.getItem('attack') / 1000));
+        envelope.gain.linearRampToValueAtTime(peak, now + attack);
+        this.scheduleDecay(envelope.gain, synth, peak, now + attack);
         envelope.connect(this.filter);
         const layers = Object.values(synth.getItem('layers').asDict(false, false, true)).filter(layer => layer.on);
         const oscillators = layers.map(layer => {
@@ -222,16 +253,24 @@ class Instrument {
             oscillator.start(now);
             return oscillator;
         });
-        return {oscillators, envelope, intensity};
+        return {oscillators, envelope, intensity, synth};
     }
 
-    /** Moves a sounding voice to a new intensity in about 15 ms, so fast changes stay free of clicks. */
+    /** Moves a sounding voice to a new intensity in about 15 ms, so fast changes stay free of clicks.
+     * With a decay, the level scales by the intensity ratio and the decay goes on from there. */
     changeIntensity(voice, now, intensity) {
         const gain = voice.envelope.gain;
-        voice.intensity = intensity;
+        const peak = intensity / 127 * 0.5;
+        const {sustain} = this.envelopeStages(voice.synth);
+        const current = gain.value;
         gain.cancelScheduledValues(now);
-        gain.setValueAtTime(gain.value, now);
-        gain.setTargetAtTime(intensity / 127 * 0.5, now, 0.015);
+        gain.setValueAtTime(current, now);
+        if (sustain >= 1) gain.setTargetAtTime(peak, now, 0.015);
+        else {
+            gain.linearRampToValueAtTime(current * intensity / voice.intensity, now + 0.015);
+            this.scheduleDecay(gain, voice.synth, peak, now + 0.015);
+        }
+        voice.intensity = intensity;
     }
 
     /** Fades a voice to silence in `seconds`, then stops its oscillators. */

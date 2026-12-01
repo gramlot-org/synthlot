@@ -21,6 +21,8 @@ SEMITONES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 # The knobs of a sound under `synth`: (minimum, maximum).
 SOUND_KNOBS = {
     "attack": (0, 2000),
+    "decay": (0, 5000),
+    "sustain": (0, 100),
     "release": (0, 3000),
     "cutoff": (100, 12000),
     "resonance": (0.1, 20),
