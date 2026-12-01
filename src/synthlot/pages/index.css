@@ -132,9 +132,11 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .layer .knobs label { font-size: .62rem; }
 
 /* -- Recorder: a drawer at the bottom ------------------------------------------------------------- */
+/* The recorder is a box with a thin orange border, like the instrument panels and the chat. */
+.recorder-region { box-sizing: border-box; padding: var(--synth-box-margin); }
 .recorder { box-sizing: border-box; block-size: 100%; display: flex; flex-direction: column; gap: 6px;
     padding: 8px var(--synth-gutter); background: linear-gradient(180deg, #2b2b2e, var(--synth-body));
-    border-block-start: 1px solid #3c3c40; }
+    border: 1px solid var(--synth-accent); border-radius: 14px; overflow: auto; }
 .recorder-head { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--synth-gap); }
 .recorder-head > * { flex: none; }
 .recorder-head > h2 { align-self: center; margin-inline-end: 4px; }

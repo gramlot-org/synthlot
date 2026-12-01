@@ -46,6 +46,9 @@ BAR_ICON_SIZE = 18
 # The synthlot logo of the top bar, as an image asset URL.
 LOGO = "data:image/svg+xml," + quote((Path(__file__).parent / "synthlot-logo.svg").read_text(),
                                      safe="-_.!~*'()")
+# The recorder icon of the top bar: a cassette with two reels.
+RECORDER_ICON = ("M3 5h18v14H3z M6 19l2-4h8l2 4 M6.5 10a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 "
+                 "M14.5 10a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M9.5 10h5")
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
@@ -155,9 +158,10 @@ class Page(BasePage):
         if os.environ.get("ANTHROPIC_API_KEY"):
             self.chat_panel(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
                                               hidden="^ui.chatOpen:=!{}", class_="chat-region"))
-        # The recorder is an extra: a drawer at the bottom, closed at the start. Its splitter sets its height.
+        # The recorder is an extra at the bottom, closed at the start: the recorder icon of the top bar opens
+        # and closes it. Its splitter sets its height.
         recorder = frame.contentPane(region="bottom", height=300, splitter=True, minSize=140, maxSize=800,
-                                     drawer="close", drawer_label="Recorder", class_="recorder-drawer")
+                                     hidden="^ui.recorderOpen:=!{}", class_="recorder-region")
         self.recorder_panel(recorder.section(class_="recorder", aria_label="Recorder"))
         stage = frame.contentPane(region="center", class_="stage")
         bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
@@ -297,6 +301,9 @@ class Page(BasePage):
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
+        panels = self.icon_bar(master, "Panels", size=BAR_ICON_SIZE)
+        panels.menuline(caption="Recorder", icon=icon(RECORDER_ICON), checked="^ui.recorderOpen",
+                        action="this.SET('ui.recorderOpen', !this.GET('ui.recorderOpen'))")
         # The last icon opens the chat. Without ANTHROPIC_API_KEY the page has no chat and no icon.
         if os.environ.get("ANTHROPIC_API_KEY"):
             assistant = self.icon_bar(master, "Assistant", size=BAR_ICON_SIZE)
