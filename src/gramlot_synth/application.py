@@ -177,26 +177,53 @@ class SynthApplication(Application):
         return {"bpm": bpm, "meter": meter}
 
     @route(channel_channels="mcp")
-    async def set_pattern(self, instrument: str, bars: int, events: list[dict[str, Any]], enabled: bool = True,
-                          page: str | None = None) -> dict:
-        """Replace the pattern of an instrument: `bars` bars that loop while the transport plays.
-        Each event: {"at": start beat from 0, "length": beats, "notes": ["C3", "E3", "G3"], "velocity": 1-127}.
-        The notes of one event sound together. A beat is a quarter note; a bar has `meter` beats
-        (see set_transport). Example, C then F in 4/4, one bar each:
-        bars=2, events=[{"at": 0, "length": 4, "notes": ["C3","E3","G3"]}, {"at": 4, "length": 4, "notes": ["F3","A3","C4"]}].
-        Call play to hear it."""
-        await self.run(lambda: self.room(page).set_pattern(instrument, bars, events, enabled=enabled))
-        return {"instrument": instrument, "bars": bars, "events": len(events)}
+    async def list_tracks(self, page: str | None = None) -> dict:
+        """List the tracks of the recorder: ID, name, instrument, mute and number of events,
+        with the loop length in bars and beats."""
+        return await self.run(lambda: self.room(page).tracks())
 
     @route(channel_channels="mcp")
-    async def clear_pattern(self, instrument: str, page: str | None = None) -> dict:
-        """Remove every event of the pattern of an instrument."""
-        await self.run(lambda: self.room(page).clear_pattern(instrument))
-        return {"instrument": instrument}
+    async def set_recorder(self, bars: int | None = None, quantize: str | None = None, metronome: bool | None = None,
+                           page: str | None = None) -> dict:
+        """Set the recorder loop: bars 1-16, quantize of keyboard recording (off, 1/8, 1/16), metronome on/off.
+        Every track loops on the same number of bars."""
+        await self.run(lambda: self.room(page).set_recorder(bars=bars, quantize=quantize, metronome=metronome))
+        return {"bars": bars, "quantize": quantize, "metronome": metronome}
+
+    @route(channel_channels="mcp")
+    async def add_track(self, instrument: str, name: str | None = None, page: str | None = None) -> dict:
+        """Add an empty recorder track that plays an instrument, and return its ID. Many tracks can play
+        the same instrument, for example a bass line and chords."""
+        return {"id": await self.run(lambda: self.room(page).add_track(instrument, name=name))}
+
+    @route(channel_channels="mcp")
+    async def set_track(self, track: str, events: list[dict[str, Any]], instrument: str | None = None,
+                        name: str | None = None, muted: bool | None = None, page: str | None = None) -> dict:
+        """Replace the notes of a recorder track. Each event: {"at": start beat from 0, "length": beats,
+        "notes": ["C3", "E3", "G3"], "velocity": 1-127}; the notes of one event sound together.
+        A beat is a quarter note; the loop has bars x meter beats (see list_tracks and set_transport).
+        Example, C then F in 4/4 with a 2-bar loop:
+        events=[{"at": 0, "length": 4, "notes": ["C3","E3","G3"]}, {"at": 4, "length": 4, "notes": ["F3","A3","C4"]}].
+        Call play to hear it."""
+        await self.run(lambda: self.room(page).set_track(track, events, instrument=instrument, name=name,
+                                                         muted=muted))
+        return {"track": track, "events": len(events)}
+
+    @route(channel_channels="mcp")
+    async def clear_track(self, track: str, page: str | None = None) -> dict:
+        """Remove every note of a recorder track."""
+        await self.run(lambda: self.room(page).clear_track(track))
+        return {"track": track}
+
+    @route(channel_channels="mcp")
+    async def remove_track(self, track: str, page: str | None = None) -> dict:
+        """Remove a recorder track."""
+        await self.run(lambda: self.room(page).remove_track(track))
+        return {"removed": track}
 
     @route(channel_channels="mcp")
     async def play(self, page: str | None = None) -> dict:
-        """Start the transport: the page plays the enabled patterns of all instruments together, in a loop.
+        """Start the transport: the page plays every track of the recorder that is not muted, in a loop.
         The browser plays sound only after one click on the page."""
         await self.run(lambda: self.room(page).play())
         return {"playing": True}

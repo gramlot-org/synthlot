@@ -14,7 +14,7 @@ from gramlot import endpoint, source
 from gramlot_py_server.kajennspa import Page as BasePage
 from gramlot_py_server.kajennspa import PageStore as BasePageStore
 
-from gramlot_synth.room import Room
+from gramlot_synth.room import MAX_BARS, QUANTIZE, Room
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 WHITE_WIDTH = 40
@@ -32,9 +32,17 @@ SCOPES = [
 ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
 PLAY_ICON = "M7 5v14l12-7z"
 STOP_ICON = "M6 6h12v12H6z"
-# The piano roll: width of one beat and height of the drawing, in SVG units.
-ROLL_BEAT = 16
-ROLL_HEIGHT = 48
+RECORDER_ICON = "M3 6h18v12H3z M8 10a2 2 0 1 0 .01 0 M16 10a2 2 0 1 0 .01 0 M8 15h8"
+RECORD_ICON = "M12 6a6 6 0 1 0 .01 0 M12 10a2 2 0 1 0 .01 0"
+METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
+QUANTIZE_ICON = "M4 4v16 M10 4v16 M16 4v16 M4 20h16"
+ARM_ICON = "M12 7a5 5 0 1 0 .01 0"
+MUTE_ICON = "M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"
+CLEAR_ICON = "M5 19h14 M8 15l8-8 M10 17l9-9-4-4-9 9z"
+DELETE_ICON = "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"
+# The recorder lanes: width of one beat and height of one lane, in SVG units.
+LANE_BEAT = 16
+LANE_HEIGHT = 40
 KEYBOARD_ICON = "M2 6h20v12H2z M7 6v12 M12 6v12 M17 6v12 M5 6v6h3V6 M10 6v6h3V6 M15 6v6h3V6"
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
@@ -68,7 +76,7 @@ def icon(path, color="#000"):
 
 
 def event_notes(event):
-    """The MIDI numbers of a pattern event. A Bag stores a list of notes as a Bag of values."""
+    """The MIDI numbers of a track event. A Bag stores a list of notes as a Bag of values."""
     notes = event.get_item("notes")
     return list(notes.values()) if isinstance(notes, Bag) else list(notes)
 
@@ -104,6 +112,7 @@ class Page(BasePage):
         root.dataBinder("sounds", "sounds")
         root.dataBinder("master", "master")
         root.dataBinder("transport", "transport")
+        root.dataBinder("recorder", "recorder")
         # Browsers start audio only inside a user gesture: the first click or key on the page starts it.
         stage = root.div(class_="synth-frame stage", connect_onpointerdown="gramlot.logic.unlockAudio(this)",
                          connect_onkeydown="gramlot.logic.unlockAudio(this)")
@@ -120,9 +129,12 @@ class Page(BasePage):
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
         stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
+        stage.dataController(func="record", recording="^recorder.recording", armed="=recorder.armed")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
         stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
-        self.scope_palettes(root)
+        # The palettes are inside the stage: a click in a palette also starts audio.
+        self.scope_palettes(stage)
+        self.recorder_palette(stage)
 
     # -- endpoints ----------------------------------------------------------------------------------
 
@@ -145,6 +157,19 @@ class Page(BasePage):
         self.store.save_sound(instrument, name)
 
     @endpoint
+    def add_track(self, instrument, **kwargs):
+        """A new track for the instrument; the answer is its ID, which the page arms for recording."""
+        return self.store.add_track(instrument)
+
+    @endpoint
+    def clear_track(self, track, **kwargs):
+        self.store.clear_track(track)
+
+    @endpoint
+    def remove_track(self, track, **kwargs):
+        self.store.remove_track(track)
+
+    @endpoint
     def add_oscillator(self, instrument, **kwargs):
         return self.store.add_oscillator(instrument)
 
@@ -155,11 +180,13 @@ class Page(BasePage):
     # -- page sections ------------------------------------------------------------------------------
 
     def transport_panel(self, transport):
-        """Play and Stop, the tempo, the meter and the current bar and beat."""
+        """Play, Stop and the Recorder palette, the tempo, the meter and the current bar and beat."""
         transport.h2("Transport")
         commands = self.icon_bar(transport, "Transport commands")
         commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
         commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
+        commands.menuline(caption="Recorder", icon=icon(RECORDER_ICON), checked="^palettes.recorder",
+                          action="this.SET('palettes.recorder', !this.GET('palettes.recorder'))")
         transport.knob(value="^.bpm", min=40, max=240, step=1, size=36, showValue=True, live=True, lbl="BPM",
                        lbl_position="BC")
         transport.knob(value="^.meter", min=2, max=7, step=1, size=28, showValue=True, live=True, lbl="Beats",
@@ -194,9 +221,9 @@ class Page(BasePage):
                                    height=height, class_="palette")
         return window.frame
 
-    def icon_bar(self, parent, label):
+    def icon_bar(self, parent, label, size=22):
         """A toolbar of orange icons, with the caption of each command as its tooltip."""
-        return parent.menu(presentation="bar", labelPosition="tooltip", icon_size=22, icon_color="#ff8a1f",
+        return parent.menu(presentation="bar", labelPosition="tooltip", icon_size=size, icon_color="#ff8a1f",
                            aria_label=label, class_="icon-bar")
 
     @source
@@ -228,7 +255,6 @@ class Page(BasePage):
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
         header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
-        self.pattern_row(pane.div(class_="pattern-row"), instrument_id)
         self.keyboard(pane.div(class_="keybed"), instrument_id)
         # A sound menu entry writes `ui.<id>.pick`; the change loads the sound.
         header.dataRpc("select_sound", instrument=instrument_id, name=f"^{ui}.pick", _if="name",
@@ -294,36 +320,99 @@ class Page(BasePage):
             self.layer(root.section(class_="layer compact", datapath=f"instruments.{instrument}.synth.layers.{label}"),
                        instrument, label, removable=len(labels) > 1)
 
-    def pattern_row(self, row, instrument_id):
-        """The Pattern switch and a piano roll of the pattern. The roll is drawn again when its events change."""
-        ui = f"ui.{instrument_id}"
-        row.checkbox(value="^.pattern.enabled", mode="switch", label="Pattern", aria_label="Pattern on")
-        row.dataController(func="patternSignature", pattern="^.pattern", target=f"{ui}.patternSignature")
-        row.div(class_="roll").remote("pattern_roll", instrument=instrument_id, signature=f"^{ui}.patternSignature",
-                                      meter="^transport.meter", _cachedRemote=True)
+    # -- recorder -----------------------------------------------------------------------------------
+
+    def recorder_palette(self, root):
+        """The multitrack recorder: a toolbar, then one lane for each track on a common time line.
+        Every track loops on `recorder.bars`. The lanes are drawn again when `ui.recorderSignature` changes."""
+        frame = self.palette_frame(root, "Recorder", "palettes.recorder", ("40px", "120px", "900px", "340px"))
+        bar = self.icon_bar(frame.top.div(class_="palette-toolbar"), "Recorder commands")
+        bar.menuline(caption="Record", icon=icon(RECORD_ICON), checked="^recorder.recording",
+                     action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
+        bar.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^transport.playing",
+                     action="this.SET('transport.playing', true)")
+        bar.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('transport.playing', false)")
+        bar.menuline("-")
+        bar.menuline(caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
+                     action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
+        quantize = bar.menuline(caption="Quantize", icon=icon(QUANTIZE_ICON)).menu()
+        for value in QUANTIZE:
+            quantize.menuline(caption=value, checked=f"^recorder.quantize:={{}} === '{value}'",
+                              action=f"this.SET('recorder.quantize', '{value}')")
+        bar.menuline(group=True).knob(value="^recorder.bars", min=1, max=MAX_BARS, step=1, size=26, showValue=True,
+                                      live=True, aria_label="Bars")
+        bar.menuline(group=True).span("bars", class_="toolbar-label")
+        bar.spacer(flex=1)
+        bar.menuline(group=True).div().remote("add_track_menu", ids="^room_ids", _cachedRemote=True)
+        root.dataController(func="recorderSignature", tracks="^recorder.tracks", bars="^recorder.bars",
+                            meter="^transport.meter")
+        root.dataRpc("add_track", instrument="^ui.addTrack", _if="instrument",
+                     _onResult="this.SET('ui.addTrack', null); this.SET('recorder.armed', result)")
+        root.dataRpc("clear_track", track="^ui.clearTrack", _if="track", _onResult="this.SET('ui.clearTrack', null)")
+        root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
+                     _onResult="this.SET('ui.removeTrack', null)")
+        frame.center.contentPane(class_="palette-body").div(class_="recorder-lanes").remote(
+            "recorder_lanes", signature="^ui.recorderSignature", _cachedRemote=True)
 
     @source
-    def pattern_roll(self, root, instrument=None, meter=None, **kwargs):
-        """The events of the pattern as bars on a time line: one column for each beat, a line at each bar.
-        The highest note is at the top."""
-        pattern = self.store.data.get_item(f"instruments.{instrument}.pattern")
-        events = [node.value for node in pattern.get_item("events").get_nodes()]
-        if not events:
-            root.span("No pattern", class_="roll-empty")
-            return
-        beats = pattern.get_item("bars") * meter
-        notes = [note for event in events for note in event_notes(event)]
-        low, high = min(notes), max(notes)
-        step = ROLL_HEIGHT / (high - low + 1)
-        svg = root.svg(viewBox=f"0 0 {beats * ROLL_BEAT} {ROLL_HEIGHT}", preserveAspectRatio="none",
-                       class_="roll-plot", role="img", aria_label="Pattern")
+    def add_track_menu(self, root, ids=None, **kwargs):
+        """The Add track icon: a menu with one entry for each instrument of the page."""
+        menu = self.icon_bar(root, "Add track").menuline(caption="Add track", icon=icon(ADD_ICON)).menu()
+        for node in self.store.data.get_item("instruments").get_nodes():
+            menu.menuline(caption=node.value.get_item("name"), action=f"this.SET('ui.addTrack', '{node.label}')")
+
+    @source
+    def recorder_lanes(self, root, **kwargs):
+        """A ruler with the bar numbers, then for each track: its header and its lane with the notes.
+        In a lane the highest note of the track is at the top; the playhead moves over every lane."""
+        recorder = self.store.data.get_item("recorder")
+        meter = self.store.data.get_item("transport.meter")
+        beats = recorder.get_item("bars") * meter
+        ruler = root.div(class_="track ruler")
+        ruler.div(class_="track-head")
+        # The bar numbers are HTML: an SVG text stretches with the lane.
+        scale = ruler.div(class_="ruler-scale", style=f"grid-template-columns: repeat({recorder.get_item('bars')}, 1fr)")
+        for bar_number in range(recorder.get_item("bars")):
+            scale.span(str(bar_number + 1), class_="ruler-text")
+        tracks = recorder.get_item("tracks").get_nodes()
+        if not tracks:
+            root.p("No tracks. Add one with + and record it, or ask an MCP client to write it.", class_="lanes-empty")
+        for node in tracks:
+            self.track_row(root.div(class_="track"), node.label, node.value, beats, meter)
+
+    def track_row(self, row, track_id, track, beats, meter):
+        """The header of a track (name, instrument, arm, mute, clear, remove) and its lane of notes."""
+        head = row.div(class_="track-head", datapath=f"recorder.tracks.{track_id}")
+        head.div(track.get_item("name"), class_="track-name")
+        instrument = self.store.data.get_item(f"instruments.{track.get_item('instrument')}")
+        head.div(instrument.get_item("name") if isinstance(instrument, Bag) else "–", class_="track-instrument")
+        commands = self.icon_bar(head, "Track commands", size=16)
+        commands.menuline(caption="Arm for recording", icon=icon(ARM_ICON),
+                          checked=f"^recorder.armed:={{}} === '{track_id}'",
+                          action=f"this.SET('recorder.armed', this.GET('recorder.armed') === '{track_id}' ? null : "
+                                 f"'{track_id}')")
+        commands.menuline(caption="Mute", icon=icon(MUTE_ICON), checked="^.muted",
+                          action="this.SET('.muted', !this.GET('.muted'))")
+        commands.menuline(caption="Clear track", icon=icon(CLEAR_ICON),
+                          action=f"this.SET('ui.clearTrack', '{track_id}')")
+        commands.menuline(caption="Remove track", icon=icon(DELETE_ICON),
+                          action=f"this.SET('ui.removeTrack', '{track_id}')")
+        lane = row.div(class_="lane")
+        svg = lane.svg(viewBox=f"0 0 {beats * LANE_BEAT} {LANE_HEIGHT}", preserveAspectRatio="none",
+                       class_="lane-plot", role="img", aria_label=f"Notes of {track.get_item('name')}")
         for beat in range(beats + 1):
-            svg.line(x1=beat * ROLL_BEAT, y1=0, x2=beat * ROLL_BEAT, y2=ROLL_HEIGHT,
-                     class_="roll-bar" if beat % meter == 0 else "roll-beat")
-        for event in events:
-            for note in event_notes(event):
-                svg.rect(x=event.get_item("at") * ROLL_BEAT, y=(high - note) * step,
-                         width=event.get_item("length") * ROLL_BEAT, height=step, class_="roll-note")
+            svg.line(x1=beat * LANE_BEAT, y1=0, x2=beat * LANE_BEAT, y2=LANE_HEIGHT,
+                     class_="lane-bar" if beat % meter == 0 else "lane-beat")
+        events = [node.value for node in track.get_item("events").get_nodes()]
+        notes = [note for event in events for note in event_notes(event)]
+        if notes:
+            low, high = min(notes), max(notes)
+            step = LANE_HEIGHT / max(high - low + 1, 6)
+            for event in events:
+                for note in event_notes(event):
+                    svg.rect(x=event.get_item("at") * LANE_BEAT, y=(high - note) * step,
+                             width=event.get_item("length") * LANE_BEAT, height=step, class_="lane-note")
+        lane.div(class_="lane-playhead")
 
     def display(self, readouts, ui):
         """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""

@@ -11,7 +11,8 @@ from gramlot_synth.site import Site
 
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
          "play_notes", "stop", "set_master", "add_oscillator", "remove_oscillator",
-         "set_transport", "set_pattern", "clear_pattern", "play"}
+         "set_transport", "list_tracks", "set_recorder", "add_track", "set_track", "clear_track",
+         "remove_track", "play"}
 
 
 @asynccontextmanager
@@ -79,11 +80,9 @@ async def test_play_an_instrument(mcp):
     played = await mcp.call("play_notes", instrument="i2", notes=["C4", "E4", 67], duration_ms=50)
     assert played["structuredContent"]["notes"] == [60, 64, 67]
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    empty = {"bars": 1, "enabled": True, "events": 0}
-    assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "oscillators": ["osc1"],
-                       "pattern": empty, "held": []},
+    assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "oscillators": ["osc1"], "held": []},
                       {"id": "i2", "name": "Piano", "sound": "Electric piano", "oscillators": ["osc1", "osc2"],
-                       "pattern": empty, "held": ["C4", "E4", "G4"]}]
+                       "held": ["C4", "E4", "G4"]}]
     await asyncio.sleep(0.2)
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
     assert status[1]["held"] == []
@@ -138,19 +137,22 @@ async def test_oscillator_tools(mcp):
     assert (await mcp.call("remove_oscillator", instrument="i1", oscillator="osc1"))["isError"] is True
 
 
-async def test_pattern_tools(mcp):
+async def test_track_tools(mcp):
     await open_page(mcp.client)
     assert (await mcp.call("set_transport", bpm=90, meter=3)).get("isError") is None
+    assert (await mcp.call("add_track", instrument="i1", name="Chords"))["structuredContent"] == {"id": "t1"}
     events = [{"at": 0, "length": 3, "notes": ["C3", "E3", "G3"]}, {"at": 3, "length": 3, "notes": ["F3", "A3", "C4"]}]
-    result = await mcp.call("set_pattern", instrument="i1", bars=2, events=events)
-    assert result["structuredContent"] == {"instrument": "i1", "bars": 2, "events": 2}
-    status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status[0]["pattern"] == {"bars": 2, "enabled": True, "events": 2}
+    result = await mcp.call("set_track", track="t1", events=events)
+    assert result["structuredContent"] == {"track": "t1", "events": 2}
+    tracks = (await mcp.call("list_tracks"))["structuredContent"]
+    assert (tracks["bars"], tracks["beats"]) == (2, 6)
+    assert tracks["tracks"] == [{"id": "t1", "name": "Chords", "instrument": "i1", "muted": False, "events": 2}]
     assert (await mcp.call("play"))["structuredContent"] == {"playing": True}
     assert (await mcp.call("stop"))["structuredContent"] == {"stopped": ["i1"]}
-    # An event after the last beat of the pattern is a tool error.
+    # An event after the last beat of the loop is a tool error.
     late = [{"at": 6, "length": 1, "notes": ["C3"]}]
-    assert (await mcp.call("set_pattern", instrument="i1", bars=2, events=late))["isError"] is True
-    await mcp.call("clear_pattern", instrument="i1")
-    status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status[0]["pattern"]["events"] == 0
+    assert (await mcp.call("set_track", track="t1", events=late))["isError"] is True
+    assert (await mcp.call("set_recorder", bars=4))["structuredContent"]["bars"] == 4
+    await mcp.call("clear_track", track="t1")
+    await mcp.call("remove_track", track="t1")
+    assert (await mcp.call("list_tracks"))["structuredContent"]["tracks"] == []

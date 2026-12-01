@@ -128,13 +128,28 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .focus-icon.on { visibility: visible; }
 
 .transport .position { min-inline-size: 3.5em; font: 600 1rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
-/* A pattern note lights its key like a held note. */
+/* A track note lights its key like a held note. */
 .key.white.playing { fill: #ffc58f; }
 .key.black.playing { fill: #c45f08; }
-.pattern-row { display: flex; align-items: center; gap: .75rem; }
-.pattern-row .roll { flex: 1 1 auto; min-inline-size: 0; }
-.roll-plot { display: block; inline-size: 100%; block-size: 48px; background: #120c06; border: 1px solid #3d2612; border-radius: 6px; }
-.roll-beat { stroke: #2a1a0c; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.roll-bar { stroke: #6b3d14; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.roll-note { fill: var(--synth-accent); stroke: #120c06; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.roll-empty { color: var(--synth-muted); font-size: .75rem; }
+/* The recorder: one row for each track, a header and a lane on the common time line. */
+.recorder-lanes { display: grid; gap: 4px; }
+.track { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px; align-items: stretch; }
+.track-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px;
+    padding: 4px 6px; border-radius: 6px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.ruler .track-head { visibility: hidden; padding: 0; border: 0; }
+.track-name { font-weight: 600; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-instrument { grid-column: 1; color: var(--synth-accent); font-size: .7rem; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+.track-head .icon-bar { grid-column: 2; grid-row: 1 / span 2; }
+.lane { position: relative; min-inline-size: 0; }
+.lane-plot { display: block; inline-size: 100%; block-size: 44px; background: #120c06; border: 1px solid #3d2612;
+    border-radius: 6px; }
+.ruler-scale { display: grid; padding-inline: 1px; }
+.ruler-text { color: var(--synth-muted); font: 600 .7rem ui-monospace, Menlo, monospace; padding-inline-start: 3px;
+    border-inline-start: 1px solid #6b3d14; }
+.lane-beat { stroke: #2a1a0c; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-bar { stroke: #6b3d14; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-note { fill: var(--synth-accent); stroke: #120c06; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lane-playhead { display: none; position: absolute; inset-block: 0; inline-size: 2px; background: #fff8; pointer-events: none; }
+.lanes-empty { color: var(--synth-muted); font-size: .8rem; margin: .5rem 0; }
+.toolbar-label { color: var(--synth-muted); font-size: .75rem; }

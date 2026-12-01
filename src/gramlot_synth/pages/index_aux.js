@@ -1,5 +1,6 @@
 /** The Logic of the synthesizer page: Web Audio for every instrument, the keys and the scopes.
  * Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
+import {Bag} from '@gramlot/gramlot';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 // 8192 samples: about 186 ms, enough for three periods of the lowest notes and fine harmonic bins.
@@ -14,7 +15,16 @@ const COMPUTER_KEYS = 'awsedftgyhujkolp;';
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
 
-/** The values of a Bag of values, or the items of an array: the notes of a pattern event. */
+/** A recorded note is at least this long, in beats, and the quantize step of each setting. */
+const MIN_LENGTH = 0.05;
+const QUANTIZE = {off: 0, '1/8': 0.5, '1/16': 0.25};
+
+/** `value` modulo `size`, always from 0 to `size`. */
+function modulo(value, size) {
+    return ((value % size) + size) % size;
+}
+
+/** The values of a Bag of values, or the items of an array: the notes of a track event. */
 function values(list) {
     return Array.isArray(list) ? list : (list?.getNodes() ?? []).map(node => node.value);
 }
@@ -41,7 +51,7 @@ class Instrument {
         this.activeUntil = 0;
     }
 
-    /** One note of a pattern: it starts at `when` and is released after `seconds`, on the Web Audio clock. */
+    /** One note of a track: it starts at `when` and is released after `seconds`, on the Web Audio clock. */
     playScheduled(instrument, midi, intensity, when, seconds) {
         const synth = instrument.getItem('synth');
         const voice = this.startVoice(when, midi, intensity, synth);
@@ -186,6 +196,18 @@ class Mixer {
         }
     }
 
+    /** One metronome click at `when`: a short high blip, higher on the first beat of a bar. */
+    click(when, accent) {
+        const oscillator = this.context.createOscillator();
+        const gain = this.context.createGain();
+        oscillator.frequency.value = accent ? 1760 : 1320;
+        gain.gain.setValueAtTime(accent ? 0.35 : 0.2, when);
+        gain.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
+        oscillator.connect(gain).connect(this.bus);
+        oscillator.start(when);
+        oscillator.stop(when + 0.05);
+    }
+
     /** The scopes follow the last note started on the page. */
     noteStarted(frequency) {
         this.scopeFrequency = frequency;
@@ -200,9 +222,10 @@ class Mixer {
     }
 }
 
-/** Plays the patterns of every instrument while the transport plays. A beat is a quarter note.
- * The beat grid is anchored to the Web Audio clock: `anchorBeat` falls at `anchorTime`. A tempo change
- * moves the anchor to the current beat, so the music goes on from where it is. */
+/** Plays the tracks of the recorder while the transport plays. A beat is a quarter note; every track loops
+ * on the same `bars`. The beat grid is anchored to the Web Audio clock: `anchorBeat` falls at `anchorTime`.
+ * A tempo change moves the anchor to the current beat, so the music goes on from where it is.
+ * A count-in starts the grid at a negative beat: the metronome clicks and no note plays before beat 0. */
 class Sequencer {
     constructor(mixer, read, show) {
         this.mixer = mixer;
@@ -215,13 +238,13 @@ class Sequencer {
         return this.timer !== null;
     }
 
-    /** Starts from beat 0 a little after now, so the first notes are not late. */
-    start(bpm) {
+    /** Starts a little after now: at beat 0, or `countIn` beats before it. */
+    start(bpm, countIn) {
         this.bpm = bpm;
         this.anchorTime = this.mixer.context.currentTime + 0.1;
-        this.anchorBeat = 0;
-        this.scheduledUntil = 0;
-        this.shownBeat = -1;
+        this.anchorBeat = -countIn;
+        this.scheduledUntil = -countIn;
+        this.shownBeat = null;
         this.timer = setInterval(() => this.tick(), TICK_MS);
         this.tick();
     }
@@ -230,7 +253,7 @@ class Sequencer {
         clearInterval(this.timer);
         this.timer = null;
         for (const instrument of this.mixer.instruments.values()) instrument.cancelScheduled();
-        this.show(null);
+        this.show(null, null);
     }
 
     tempo(bpm) {
@@ -249,48 +272,127 @@ class Sequencer {
         return this.anchorTime + (beat - this.anchorBeat) * 60 / this.bpm;
     }
 
-    /** Schedules every event that starts between the last scheduled beat and now + LOOKAHEAD. */
+    /** The beat of now inside the loop, or null during the count-in. */
+    loopBeat(loop) {
+        const beat = this.beatAt(this.mixer.context.currentTime);
+        return beat < 0 ? null : modulo(beat, loop);
+    }
+
+    /** Schedules the clicks and every note that starts between the last scheduled beat and now + LOOKAHEAD. */
     tick() {
         const now = this.mixer.context.currentTime;
         const from = this.scheduledUntil;
         const until = this.beatAt(now + LOOKAHEAD);
-        if (until <= from) return;
-        const {instruments, meter} = this.read();
-        for (const node of instruments?.getNodes() ?? []) {
-            const pattern = node.value.getItem('pattern');
-            const instrument = this.mixer.instruments.get(node.label);
-            if (!instrument || !pattern?.getItem('enabled')) continue;
-            const loop = pattern.getItem('bars') * meter;
-            for (const row of pattern.getItem('events')?.getNodes() ?? []) {
-                const event = row.value;
-                const at = event.getItem('at');
-                for (let turn = Math.floor((from - at) / loop); turn * loop + at < until; turn += 1) {
-                    const beat = turn * loop + at;
-                    if (beat < from) continue;
-                    const when = this.timeAt(beat);
-                    const seconds = event.getItem('length') * 60 / this.bpm;
-                    for (const midi of values(event.getItem('notes'))) {
-                        instrument.playScheduled(node.value, midi, event.getItem('velocity'), when, seconds);
-                        this.light(node.label, node.value, midi, when - now, seconds);
+        const {instruments, tracks, meter, bars, metronome} = this.read();
+        const loop = bars * meter;
+        if (until > from) {
+            for (let beat = Math.ceil(from); beat < until; beat += 1) {
+                if (beat < 0 || metronome) this.mixer.click(this.timeAt(beat), modulo(beat, meter) === 0);
+            }
+            for (const node of tracks?.getNodes() ?? []) {
+                const track = node.value;
+                const instrumentId = track.getItem('instrument');
+                const instrument = this.mixer.instruments.get(instrumentId);
+                if (!instrument || track.getItem('muted')) continue;
+                const data = instruments.getItem(instrumentId);
+                for (const row of track.getItem('events')?.getNodes() ?? []) {
+                    const event = row.value;
+                    const at = event.getItem('at');
+                    for (let turn = Math.floor((from - at) / loop); turn * loop + at < until; turn += 1) {
+                        const beat = turn * loop + at;
+                        if (beat < from || beat < 0) continue;
+                        const when = this.timeAt(beat);
+                        const seconds = event.getItem('length') * 60 / this.bpm;
+                        for (const midi of values(event.getItem('notes'))) {
+                            instrument.playScheduled(data, midi, event.getItem('velocity'), when, seconds);
+                            this.light(instrumentId, data, midi, when - now, seconds);
+                        }
                     }
                 }
             }
+            this.scheduledUntil = until;
         }
-        this.scheduledUntil = until;
         const beat = Math.floor(this.beatAt(now));
-        if (beat >= 0 && beat !== this.shownBeat) {
+        if (beat !== this.shownBeat) {
             this.shownBeat = beat;
-            this.show(`${Math.floor(beat / meter) + 1}.${beat % meter + 1}`);
+            const inLoop = modulo(beat, loop);
+            this.show(beat < 0 ? `${beat}` : `${Math.floor(inLoop / meter) + 1}.${inLoop % meter + 1}`, null);
         }
+        const position = this.loopBeat(loop);
+        this.show(undefined, position === null ? null : position / loop);
     }
 
-    /** Lights the screen key of a pattern note while it sounds. The light is only on screen, not in Data. */
+    /** Lights the screen key of a track note while it sounds. The light is only on screen, not in Data. */
     light(instrumentId, instrument, midi, delay, seconds) {
         const key = midi - 12 * (instrument.getItem('transpose') ?? 0);
         const rect = document.querySelector(`[data-instrument="${instrumentId}"] .key[data-midi="${key}"]`);
         if (!rect) return;
         setTimeout(() => rect.classList.add('playing'), Math.max(0, delay * 1000));
         setTimeout(() => rect.classList.remove('playing'), Math.max(0, (delay + seconds) * 1000));
+    }
+}
+
+/** Writes the notes played on the instrument of the armed track into that track, while the recorder records.
+ * A note starts when its key enters `held` and ends when it leaves it; its beat is the loop position.
+ * Every turn of the loop adds the new notes to the old ones (overdub). */
+class Recording {
+    constructor(node, sequencer, trackId, instrumentId) {
+        this.node = node;
+        this.sequencer = sequencer;
+        this.trackId = trackId;
+        this.instrumentId = instrumentId;
+        this.open = new Map();
+        this.held = new Map();
+        this.count = 0;
+    }
+
+    /** Compares `held` of the instrument with the last one seen: new keys open notes, missing keys close them. */
+    follow(instruments) {
+        const held = new Map();
+        for (const entry of instruments?.getItem(`${this.instrumentId}.held`)?.getNodes() ?? []) {
+            if (entry.value) held.set(Number(entry.label.slice(1)), entry.value);
+        }
+        const {loop} = this.grid();
+        const beat = this.sequencer.loopBeat(loop);
+        for (const [midi, velocity] of held) {
+            if (!this.held.has(midi) && beat !== null) this.open.set(midi, {beat, velocity});
+        }
+        for (const midi of this.held.keys()) if (!held.has(midi)) this.close(midi, beat);
+        this.held = held;
+    }
+
+    /** Ends every open note, for example when the recording stops. */
+    closeAll() {
+        const {loop} = this.grid();
+        const beat = this.sequencer.loopBeat(loop);
+        for (const midi of [...this.open.keys()]) this.close(midi, beat);
+    }
+
+    close(midi, endBeat) {
+        const note = this.open.get(midi);
+        this.open.delete(midi);
+        if (!note) return;
+        const {loop, step} = this.grid();
+        let length = endBeat === null ? MIN_LENGTH : modulo(endBeat - note.beat, loop);
+        let at = note.beat;
+        if (step) {
+            at = modulo(Math.round(at / step) * step, loop);
+            length = Math.max(step, Math.round(length / step) * step);
+        }
+        const event = new Bag();
+        event.setItem('at', at);
+        event.setItem('length', Math.max(MIN_LENGTH, length));
+        const notes = new Bag();
+        notes.setItem('r0', midi + 12 * (this.node.GET(`instruments.${this.instrumentId}.transpose`) ?? 0));
+        event.setItem('notes', notes);
+        event.setItem('velocity', note.velocity);
+        this.count += 1;
+        this.node.SET(`recorder.tracks.${this.trackId}.events.k${Date.now().toString(36)}${this.count}`, event);
+    }
+
+    grid() {
+        const loop = this.node.GET('recorder.bars') * this.node.GET('transport.meter');
+        return {loop, step: QUANTIZE[this.node.GET('recorder.quantize')] ?? 0};
     }
 }
 
@@ -313,35 +415,85 @@ export class Logic {
         return this.mixer;
     }
 
-    /** The transport: Play starts the patterns from beat 0, Stop ends them; a tempo change applies at once.
-     * Without audio the transport waits: the first click on the page starts audio and the patterns. */
+    /** The transport: Play starts the tracks from beat 0, Stop ends them; a tempo change applies at once.
+     * Play while recording starts with one bar of count-in. Without audio the transport waits:
+     * the first click on the page starts audio and the tracks. */
     transport(node, kwargs) {
         if (!this.mixer) return;
         if (!this.sequencer) {
             this.sequencer = new Sequencer(this.mixer,
-                () => ({instruments: node.GET('instruments'), meter: node.GET('transport.meter')}),
-                position => node.SET('ui.position', position));
+                () => ({instruments: node.GET('instruments'), tracks: node.GET('recorder.tracks'),
+                        meter: node.GET('transport.meter'), bars: node.GET('recorder.bars'),
+                        metronome: node.GET('recorder.metronome')}),
+                (position, fraction) => this.showPosition(node, position, fraction));
         }
-        if (kwargs.playing && !this.sequencer.running) this.sequencer.start(kwargs.bpm);
-        else if (!kwargs.playing && this.sequencer.running) this.sequencer.stop();
-        else this.sequencer.tempo(kwargs.bpm);
+        if (kwargs.playing && !this.sequencer.running) {
+            this.sequencer.start(kwargs.bpm, node.GET('recorder.recording') ? node.GET('transport.meter') : 0);
+            this.record(node, {recording: node.GET('recorder.recording'), armed: node.GET('recorder.armed')});
+        } else if (!kwargs.playing && this.sequencer.running) {
+            this.endRecording();
+            this.sequencer.stop();
+            if (node.GET('recorder.recording')) node.SET('recorder.recording', false);
+        } else this.sequencer.tempo(kwargs.bpm);
     }
 
-    /** Writes a text that changes only when the events or the bars of a pattern change:
-     * the piano roll follows it, and the Pattern switch does not draw the roll again. */
-    patternSignature(node, kwargs) {
-        const pattern = kwargs.pattern;
-        const events = (pattern?.getItem('events')?.getNodes() ?? []).map(row => {
-            const event = row.value;
-            return `${event.getItem('at')}/${event.getItem('length')}/${values(event.getItem('notes')).join('.')}`;
+    /** Rec on: records the armed track; when the transport is stopped it starts it, with a count-in.
+     * Rec off: the open notes end and the transport keeps playing. */
+    record(node, kwargs) {
+        if (!kwargs.recording) {
+            this.endRecording();
+            return;
+        }
+        const trackId = kwargs.armed;
+        const instrumentId = trackId && node.GET(`recorder.tracks.${trackId}.instrument`);
+        if (!instrumentId) {
+            node.SET('recorder.recording', false);
+            return;
+        }
+        if (!this.sequencer?.running) {
+            if (!node.GET('transport.playing')) node.SET('transport.playing', true);
+            return;
+        }
+        if (this.recording?.trackId === trackId) return;
+        this.endRecording();
+        this.recording = new Recording(node, this.sequencer, trackId, instrumentId);
+        this.recording.follow(node.GET('instruments'));
+    }
+
+    endRecording() {
+        this.recording?.closeAll();
+        this.recording = null;
+    }
+
+    /** The bar and beat in the Transport block, and the playhead of the recorder lanes. */
+    showPosition(node, position, fraction) {
+        if (position !== undefined) node.SET('ui.position', position);
+        const left = fraction === null ? 'none' : `${(fraction * 100).toFixed(2)}%`;
+        for (const playhead of document.querySelectorAll('.lane-playhead')) {
+            playhead.style.display = fraction === null ? 'none' : 'block';
+            if (fraction !== null) playhead.style.left = left;
+        }
+    }
+
+    /** Writes a text that changes only when the drawing of the recorder changes: the lanes follow it. */
+    recorderSignature(node, kwargs) {
+        const tracks = (kwargs.tracks?.getNodes() ?? []).map(node => {
+            const track = node.value;
+            const events = (track.getItem('events')?.getNodes() ?? []).map(row => {
+                const event = row.value;
+                return `${event.getItem('at')}/${event.getItem('length')}/${values(event.getItem('notes')).join('.')}`;
+            });
+            return `${node.label}=${track.getItem('instrument')}|${track.getItem('name')}|${events.join(';')}`;
         });
-        const signature = `${pattern?.getItem('bars')}:${events.join(';')}`;
-        if (node.GET(kwargs.target) !== signature) node.SET(kwargs.target, signature);
+        const signature = `${kwargs.bars}x${kwargs.meter}:${tracks.join(',')}`;
+        if (node.GET('ui.recorderSignature') !== signature) node.SET('ui.recorderSignature', signature);
     }
 
-    /** Every change of the instruments or of the Master volume: the Mixer follows it, once audio is on. */
+    /** Every change of the instruments or of the Master volume: the Mixer follows it, once audio is on.
+     * While the recorder records, the held notes of the armed instrument become track notes. */
     mixInstruments(_node, kwargs) {
         this.mixer?.sync(kwargs.instruments, kwargs.master);
+        this.recording?.follow(kwargs.instruments);
     }
 
     /** The focus follows the panels of the page: a removed panel passes it to the first one left.

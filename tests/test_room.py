@@ -150,20 +150,44 @@ def test_transport(room):
     assert room.status()[0]["held"] == []
 
 
-def test_set_pattern(room):
+def test_tracks(room):
     room.add_instrument()
-    room.set_pattern("i1", 2, [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
-                               {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
-    events = room.data.get_item("instruments.i1.pattern.events")
+    room.add_instrument(name="Bass")
+    assert room.add_track("i1") == "t1"
+    assert room.add_track("i1", name="Chords") == "t2"
+    assert room.add_track("i2") == "t3"
+    room.set_track("t2", [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
+                          {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
+    events = room.data.get_item("recorder.tracks.t2.events")
     assert list(events.get_item("e1.notes").values()) == [48, 52, 55]
     assert events.get_item("e2.velocity") == 80
+    summary = room.tracks()
+    assert (summary["bars"], summary["beats"]) == (2, 8)
+    assert [(track["id"], track["instrument"], track["events"]) for track in summary["tracks"]] == [
+        ("t1", "i1", 0), ("t2", "i1", 2), ("t3", "i2", 0)]
     for wrong, message in [({"at": 8, "length": 1, "notes": ["C3"]}, "at"),
                            ({"at": 0, "length": 0, "notes": ["C3"]}, "length"),
                            ({"at": 0, "length": 1, "notes": []}, "notes"),
                            ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown")]:
         with pytest.raises(ValueError, match=message):
-            room.set_pattern("i1", 2, [wrong])
+            room.set_track("t2", [wrong])
+    room.clear_track("t2")
+    assert len(room.data.get_item("recorder.tracks.t2.events")) == 0
+    # Removing an instrument removes its tracks.
+    room.data.set_item("recorder.armed", "t1")
+    room.remove_instrument("i1")
+    assert [track["id"] for track in room.tracks()["tracks"]] == ["t3"]
+    assert room.data.get_item("recorder.armed") is None
+    with pytest.raises(ValueError, match="Unknown track"):
+        room.set_track("t1", [])
+
+
+def test_recorder_settings(room):
+    room.set_recorder(bars=4, quantize="1/8", metronome=False)
+    assert room.data.get_item("recorder.bars") == 4
+    assert room.data.get_item("recorder.quantize") == "1/8"
+    assert room.data.get_item("recorder.metronome") is False
     with pytest.raises(ValueError, match="bars"):
-        room.set_pattern("i1", 17, [])
-    room.clear_pattern("i1")
-    assert len(room.data.get_item("instruments.i1.pattern.events")) == 0
+        room.set_recorder(bars=17)
+    with pytest.raises(ValueError, match="quantize"):
+        room.set_recorder(quantize="1/3")
