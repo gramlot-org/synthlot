@@ -349,8 +349,9 @@ class Page(BasePage):
         header = pane.header(class_="synth-header")
         # The name shows only when the page has more than one instrument.
         header.h2("^.name", hidden="^room_ids:=!{}.includes(',')")
-        # Six columns: the sound name takes two, so a long name does not reach the Note column.
-        self.display(header.formlet(columns=6, class_="display"), instrument_id)
+        # Columns of at least 4.5rem: the sound name takes two, so a long name does not reach the Note column.
+        # On a narrow screen the readouts go to a second row instead of overlapping.
+        self.display(header.formlet(col_min_width="4.5rem", class_="display"), instrument_id)
         # The first instrument of the page has no Remove icon: the page always keeps it.
         first = instrument_id == self.store.first_instrument()
         panel_commands = [command for command in PANEL_COMMANDS if not (first and command[0] == "remove")]

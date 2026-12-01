@@ -189,4 +189,6 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 
 @media (max-width: 520px) {
     :root { --synth-gutter: 8px; }
+    /* The sound name gives up its reserved width: the display has room for two columns only. */
+    .display .sound-name { min-inline-size: 0; }
 }
