@@ -14,7 +14,7 @@ uv venv && uv pip install -e .
 .venv/bin/synthlot
 ```
 
-Open <http://127.0.0.1:8790/pages/>. The default port is 8790. Other options go to
+Open <http://127.0.0.1:8790/synthlot/pages/>. The default port is 8790. Other options go to
 `kajenn serve`, for example `--port 9000` or `--reload`.
 
 ### Sampled sounds
@@ -32,7 +32,7 @@ The sampler plays the recorded samples of a SoundFont. To install the MuseScore 
 
 The command writes `samples/musescore`: an index, one file for each preset and one Ogg file for each
 sample. The `samples:` storage mount of the site reads that folder, and the app serves it at
-`/samples/`. A deployment can declare `samples:` as an s3 mount instead. Without the folder,
+`/synthlot/samples/`. A deployment can declare `samples:` as an s3 mount instead. Without the folder,
 the library has no Sampled section.
 
 ## Play
@@ -100,7 +100,7 @@ tools it calls.
 
 ## MCP
 
-The MCP endpoint is `http://127.0.0.1:8790/_meta/mcp` (Streamable HTTP). Add this URL to
+The MCP endpoint is `http://127.0.0.1:8790/synthlot/_meta/mcp` (Streamable HTTP). Add this URL to
 the MCP client as an HTTP server.
 
 | Tool | What it does |

@@ -16,7 +16,7 @@ SAMPLES_FOLDER = "samples"
 
 class Site(DefaultConfiguration):
     def applications_section(self, cfg):
-        cfg.applications().application(code="synthlot", mount="", app_class=SynthlotApplication)
+        cfg.applications().application(code="synthlot", mount="synthlot", app_class=SynthlotApplication)
 
     def storage_section(self, cfg):
         """The default `site:` and `home:` mounts, and `samples:` for the sample sets of the sampler.

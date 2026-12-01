@@ -42,8 +42,8 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}"
           docker run -d --name synth-smoke -p 127.0.0.1:18790:8790 "$image"
           trap 'docker rm -f synth-smoke' EXIT
-          if ! curl --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 --fail --silent --show-error -o /dev/null http://127.0.0.1:18790/pages/; then
+          if ! curl --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 --fail --silent --show-error -o /dev/null http://127.0.0.1:18790/synthlot/pages/; then
             docker logs synth-smoke
             exit 1
           fi
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18790/samples/musescore/index.json)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18790/synthlot/samples/musescore/index.json)" = 404

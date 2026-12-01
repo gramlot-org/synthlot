@@ -41,7 +41,7 @@ class Mcp:
 
     async def request(self, method, params=None):
         self.ids += 1
-        response = await self.client.post("/_meta/mcp", json={
+        response = await self.client.post("/synthlot/_meta/mcp", json={
             "jsonrpc": "2.0", "id": self.ids, "method": method, "params": params or {}})
         assert response.status_code == 200, response.text
         return response.json()["result"]
@@ -52,10 +52,10 @@ class Mcp:
 
 async def open_page(client):
     """Open one synthesizer page: its PageStore starts with one instrument, i1."""
-    # The root of the site leads to the page.
-    root = await client.get("/")
-    assert root.status_code == 302 and root.headers["location"] == "/pages/"
-    response = await client.get("/pages/")
+    # The mount of the application leads to the page.
+    root = await client.get("/synthlot/")
+    assert root.status_code == 302 and root.headers["location"] == "/synthlot/pages/"
+    response = await client.get("/synthlot/pages/")
     assert response.status_code == 200
     assert "<title>Synthlot</title>" in response.text
 
