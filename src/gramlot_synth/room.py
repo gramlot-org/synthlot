@@ -36,8 +36,13 @@ KEYBOARD_KNOBS = {"velocity": (1, 127), "transpose": (-2, 2)}
 # The transport: tempo in beats per minute and meter in beats per bar. A beat is a quarter note.
 TRANSPORT_KNOBS = {"bpm": (40, 240), "meter": (2, 7)}
 # The recorder loop has from 1 to MAX_BARS bars; a track has at most MAX_EVENTS events.
-MAX_BARS = 16
-MAX_EVENTS = 256
+MAX_BARS = 256
+MAX_EVENTS = 4096
+# A General MIDI program (0-127) chooses the sound of an imported part: the first program of each
+# family of 8, then the sound of the library for that family.
+GM_FAMILIES = ["Electric piano", "Bells", "Organ", "Clav", "Saw bass", "Strings", "Strings", "Bright lead",
+               "Bright lead", "Flute", "Square lead", "Soft pad", "Sci-fi", "Clav", "Metal hit", "Sci-fi"]
+GM_SOUNDS = {52: "Choir", 53: "Choir", 54: "Choir", 32: "Sub bass", 33: "Sub bass", 39: "Acid"}
 # Recording rounds the start of a note to this fraction of a beat; "off" keeps the played time.
 QUANTIZE = {"off": 0, "1/8": 0.5, "1/16": 0.25}
 
@@ -407,6 +412,43 @@ class Room(PageStore):
                                  sound=node.value.get_item("preset"), muted=node.value.get_item("muted"),
                                  events=len(node.value.get_item("events")))
                             for node in recorder.get_item("tracks").get_nodes()])
+
+    def import_tracks(self, song):
+        """Replace the tracks with the parts of an imported song and set tempo, meter and loop length.
+
+        `song` has `bpm`, `meter` (quarter-note beats per bar), `beats` (the end of the last note) and
+        `parts`: each with `name`, `program` (General MIDI), `drums` and `notes` as [beat, length, midi,
+        velocity]. A part of the drum channel is left out: the recorder has no drums yet.
+        The answer counts the tracks, the notes and the parts left out.
+        """
+        meter = max(2, min(7, int(song["meter"])))
+        bars = max(1, min(MAX_BARS, -(-int(song["beats"] * 1000) // (meter * 1000))))
+        beats = bars * meter
+        with self.lock:
+            self.arm_track(None, None)
+            self.data.set_item("transport.playing", False)
+            self.data.set_item("recorder.recording", False)
+            self.data.set_item("recorder.tracks", Bag())
+            self.data.set_item("transport.meter", meter)
+            self.data.set_item("transport.bpm", max(40, min(240, round(song["bpm"]))))
+            self.data.set_item("recorder.bars", bars)
+            imported, notes, skipped = 0, 0, 0
+            for part in song["parts"]:
+                if part["drums"] or not part["notes"]:
+                    skipped += 1
+                    continue
+                program = int(part["program"])
+                sound = GM_SOUNDS.get(program, GM_FAMILIES[program // 8])
+                track_id = self.add_track(sound, name=part["name"] or "")
+                rows = Bag()
+                for index, (at, length, midi, velocity) in enumerate(part["notes"][:MAX_EVENTS], start=1):
+                    if 0 <= at < beats:
+                        rows.set_item(f"e{index}", Bag(dict(at=at, length=min(length, beats), notes=[int(midi)],
+                                                            velocity=int(velocity))))
+                self.data.set_item(f"recorder.tracks.{track_id}.events", rows)
+                imported += 1
+                notes += len(rows)
+            return dict(tracks=imported, notes=notes, skipped=skipped, bars=bars)
 
     def status(self):
         """The instruments of the room with their sound and their held notes, as plain values."""

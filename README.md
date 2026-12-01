@@ -44,7 +44,10 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - To record: select a track, press Record. One bar of metronome counts in, then the loop starts.
   The notes you play go into the selected track; an empty track name shows its sound; every turn of the loop adds the new notes to the
   old ones. Quantize rounds the start of each note.
-- While the transport plays, the notes of the tracks light their keys.
+- The import icon of the Recorder reads a MIDI file from your computer. Each part becomes a track with a
+  sound of the library chosen from its General MIDI program; tempo, meter and loop length follow the
+  file. The drum channel is left out: the recorder has no drums yet.
+- While the transport plays, the notes of the selected track light its keys.
 - The Master block sets the output volume. Its three icons open scope palettes on the output
   of every instrument: Waveform, Harmonics and Lissajous.
 - Each palette is a window that you can move, resize and close. You can play while it is open.

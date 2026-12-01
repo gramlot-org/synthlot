@@ -31,6 +31,7 @@ SCOPES = [
 ]
 ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
 PLAY_ICON = "M7 5v14l12-7z"
+IMPORT_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M9 14l3 3 3-3"
 STOP_ICON = "M6 6h12v12H6z"
 RECORD_ICON = "M12 6a6 6 0 1 0 .01 0 M12 10a2 2 0 1 0 .01 0"
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
@@ -175,6 +176,16 @@ class Page(BasePage):
         """`choice` is "<track>|<sound name>", written by the sound menu of a track."""
         track, name = choice.split("|", 1)
         self.store.set_track_sound(track, name)
+
+    @endpoint
+    def import_midi(self, song, **kwargs):
+        """`song` is the JSON text of a MIDI file read by the Logic; the answer is a short report."""
+        data = json.loads(song)
+        result = self.store.import_tracks(data)
+        skipped = result["skipped"]
+        left_out = f", {skipped} part{'s' if skipped > 1 else ''} left out (drums or empty)" if skipped else ""
+        return (f"{data.get('file', 'MIDI')}: {result['tracks']} tracks, {result['notes']} notes, "
+                f"{result['bars']} bars{left_out}")
 
     @endpoint
     def clear_track(self, track, **kwargs):
@@ -365,7 +376,13 @@ class Page(BasePage):
             quantize.menuline(caption=value, checked=f"^recorder.quantize:={{}} === '{value}'",
                               action=f"this.SET('recorder.quantize', '{value}')")
         head.span("^recorder.quantize", class_="toolbar-label", aria_label="Current quantize")
-        self.sound_menu_slot(head.div(class_="push-end"), "ui.addTrack", ADD_ICON, "Add track")
+        head.span("^ui.importStatus", class_="toolbar-label push-end", aria_live="polite")
+        self.icon_bar(head, "Import", size=18).menuline(caption="Import a MIDI file", icon=icon(IMPORT_ICON),
+                                                        action="gramlot.logic.importMidi(this)")
+        self.sound_menu_slot(head.div(), "ui.addTrack", ADD_ICON, "Add track")
+        root.dataRpc("import_midi", song="^ui.import", _if="song",
+                     _onResult="this.SET('ui.import', null); this.SET('ui.importStatus', result)",
+                     _onError="this.SET('ui.import', null); this.SET('ui.importStatus', String(error.message))")
         root.dataController(func="recorderSignature", tracks="^recorder.tracks", bars="^recorder.bars",
                             meter="^transport.meter")
         root.dataRpc("add_track", sound="^ui.addTrack", _if="sound",

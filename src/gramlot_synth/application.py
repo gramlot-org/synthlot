@@ -185,7 +185,7 @@ class SynthApplication(Application):
     @route(channel_channels="mcp")
     async def set_recorder(self, bars: int | None = None, quantize: str | None = None, metronome: bool | None = None,
                            page: str | None = None) -> dict:
-        """Set the recorder loop: bars 1-16, quantize of keyboard recording (off, 1/8, 1/16), metronome on/off.
+        """Set the recorder loop: bars 1-256, quantize of keyboard recording (off, 1/8, 1/16), metronome on/off.
         Every track loops on the same number of bars."""
         await self.run(lambda: self.room(page).set_recorder(bars=bars, quantize=quantize, metronome=metronome))
         return {"bars": bars, "quantize": quantize, "metronome": metronome}

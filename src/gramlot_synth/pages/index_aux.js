@@ -19,6 +19,94 @@ const TICK_MS = 25;
 const MIN_LENGTH = 0.05;
 const QUANTIZE = {off: 0, '1/8': 0.5, '1/16': 0.25};
 
+/** A Standard MIDI File as parts: one part for each track and channel that plays notes.
+ * Beats are quarter notes. The first tempo and the first time signature of the file apply to all of it.
+ * The answer is {bpm, meter, beats, parts: [{name, program, drums, notes: [[beat, length, midi, velocity]]}]}. */
+function parseMidi(buffer) {
+    const data = new DataView(buffer);
+    let offset = 0;
+    const text = length => String.fromCharCode(...new Uint8Array(buffer, offset, length));
+    const word = () => { const value = data.getUint16(offset); offset += 2; return value; };
+    const long = () => { const value = data.getUint32(offset); offset += 4; return value; };
+    const variable = () => {
+        let value = 0;
+        for (;;) {
+            const byte = data.getUint8(offset++);
+            value = (value << 7) | (byte & 0x7f);
+            if (!(byte & 0x80)) return value;
+        }
+    };
+    if (text(4) !== 'MThd') throw new Error('Not a MIDI file');
+    offset += 4;
+    const headerLength = long();
+    const headerStart = offset;
+    word();
+    const trackCount = word();
+    const division = word();
+    if (division & 0x8000) throw new Error('MIDI files with SMPTE time are not supported');
+    offset = headerStart + headerLength;
+    let bpm = null, meter = null, lastBeat = 0;
+    const parts = new Map();
+    for (let index = 0; index < trackCount && offset < buffer.byteLength; index += 1) {
+        const tag = text(4);
+        offset += 4;
+        const length = long();
+        const end = offset + length;
+        if (tag !== 'MTrk') { offset = end; continue; }
+        let tick = 0, status = 0, trackName = '';
+        const open = new Map();
+        const programs = new Map();
+        while (offset < end) {
+            tick += variable();
+            let byte = data.getUint8(offset);
+            if (byte & 0x80) { status = byte; offset += 1; } else byte = status;
+            if (status === 0xff) {
+                const type = data.getUint8(offset++);
+                const size = variable();
+                if (type === 0x51 && bpm === null) bpm = 60000000 / ((data.getUint8(offset) << 16) | (data.getUint8(offset + 1) << 8) | data.getUint8(offset + 2));
+                if (type === 0x58 && meter === null) meter = [data.getUint8(offset), 2 ** data.getUint8(offset + 1)];
+                if (type === 0x03) trackName = text(size).trim();
+                offset += size;
+                continue;
+            }
+            if (status === 0xf0 || status === 0xf7) { offset += variable(); continue; }
+            const kind = status & 0xf0, channel = status & 0x0f;
+            const first = data.getUint8(offset++);
+            const second = kind === 0xc0 || kind === 0xd0 ? 0 : data.getUint8(offset++);
+            if (kind === 0xc0) { programs.set(channel, first); continue; }
+            if (kind !== 0x80 && kind !== 0x90) continue;
+            const key = `${channel}:${first}`;
+            if (kind === 0x90 && second > 0) {
+                open.set(key, [tick, second]);
+                continue;
+            }
+            const started = open.get(key);
+            if (!started) continue;
+            open.delete(key);
+            const partKey = `${index}:${channel}`;
+            if (!parts.has(partKey)) parts.set(partKey, {name: trackName, channel, notes: []});
+            const beat = started[0] / division;
+            const length = Math.max(0.05, (tick - started[0]) / division);
+            parts.get(partKey).notes.push([beat, length, first, started[1]]);
+            lastBeat = Math.max(lastBeat, beat + length);
+        }
+        for (const [partKey, part] of parts) if (partKey.startsWith(`${index}:`)) {
+            part.program = programs.get(part.channel) ?? 0;
+            part.name ||= trackName;
+        }
+        offset = end;
+    }
+    const [numerator, denominator] = meter ?? [4, 4];
+    return {
+        bpm: Math.round(bpm ?? 120),
+        // The recorder counts quarter-note beats: 6/8 has 3 of them in a bar.
+        meter: Math.max(2, Math.min(7, Math.round(numerator * 4 / denominator))),
+        beats: lastBeat,
+        parts: [...parts.values()].map(part => ({name: part.name, program: part.program ?? 0,
+                                                drums: part.channel === 9, notes: part.notes})),
+    };
+}
+
 /** `value` modulo `size`, always from 0 to `size`. */
 function modulo(value, size) {
     return ((value % size) + size) % size;
@@ -479,6 +567,31 @@ export class Logic {
         for (const playhead of document.querySelectorAll('.lane-playhead')) {
             playhead.style.display = fraction === null ? 'none' : 'block';
             if (fraction !== null) playhead.style.left = left;
+        }
+    }
+
+    /** Opens the file picker; a chosen MIDI file becomes the tracks of the recorder, through the
+     * `import_midi` endpoint. The result or the error goes to `ui.importStatus`. */
+    importMidi(node) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.mid,.midi,audio/midi';
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            this.importMidiBuffer(node, file.name, await file.arrayBuffer());
+        });
+        input.click();
+    }
+
+    /** Reads the bytes of a MIDI file and sends its parts to the `import_midi` endpoint. */
+    importMidiBuffer(node, name, buffer) {
+        try {
+            const song = parseMidi(buffer);
+            node.SET('ui.importStatus', `Reading ${name}…`);
+            node.SET('ui.import', JSON.stringify({...song, file: name}));
+        } catch (error) {
+            node.SET('ui.importStatus', `${name}: ${error.message}`);
         }
     }
 

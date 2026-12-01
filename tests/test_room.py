@@ -212,6 +212,20 @@ def test_recorder_settings(room):
     assert room.data.get_item("recorder.quantize") == "1/8"
     assert room.data.get_item("recorder.metronome") is False
     with pytest.raises(ValueError, match="bars"):
-        room.set_recorder(bars=17)
+        room.set_recorder(bars=257)
     with pytest.raises(ValueError, match="quantize"):
         room.set_recorder(quantize="1/3")
+
+
+def test_import_tracks(room):
+    room.add_track("Organ")
+    song = {"bpm": 225, "meter": 6, "beats": 13.5, "parts": [
+        {"name": "Bass", "program": 33, "drums": False, "notes": [[0, 1, 40, 100], [1.5, 1, 45, 90]]},
+        {"name": "", "program": 53, "drums": False, "notes": [[0, 6, 64, 80]]},
+        {"name": "Drums", "program": 0, "drums": True, "notes": [[0, 0.5, 36, 120]]},
+        {"name": "Silent", "program": 0, "drums": False, "notes": []}]}
+    assert room.import_tracks(song) == {"tracks": 2, "notes": 3, "skipped": 2, "bars": 3}
+    assert (room.data.get_item("transport.bpm"), room.data.get_item("transport.meter")) == (225, 6)
+    summary = room.tracks()
+    assert [(track["name"], track["sound"], track["events"]) for track in summary["tracks"]] == [
+        ("Bass", "Sub bass", 2), ("", "Choir", 1)]
