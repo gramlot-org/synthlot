@@ -94,13 +94,14 @@ class Room(PageStore):
         library.set_item("factory", Bag(), caption="Synth", section=True)
         library.set_item("saved", Bag(), caption="My sounds", section=True)
         self.data.set_item("library", library)
-        # Each section has one branch for each family or category, and the branch has the sounds.
-        for section, families in (("gm", GENERAL_MIDI), ("factory", FACTORY)):
-            for index, (family, sounds) in enumerate(families.items()):
-                branch = Bag()
-                library.set_item(f"{section}.c{index}", branch, caption=family)
-                for name, build in sounds.items():
-                    self.add_sound(branch, name, build())
+        # General MIDI has one branch for each family; Synth has its sounds directly.
+        for index, (family, sounds) in enumerate(GENERAL_MIDI.items()):
+            branch = Bag()
+            library.set_item(f"gm.c{index}", branch, caption=family)
+            for name, build in sounds.items():
+                self.add_sound(branch, name, build())
+        for name, build in FACTORY.items():
+            self.add_sound(library.get_item("factory"), name, build())
 
     def add_sound(self, branch, name, synth):
         """Store `synth` under `sounds` and add its entry to the library `branch`."""

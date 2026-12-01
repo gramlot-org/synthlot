@@ -338,14 +338,13 @@ class Page(BasePage):
         self.library_menu(menu, lambda name: f"this.SET('{target}', {json.dumps(name)})")
 
     def library_menu(self, menu, action):
-        """The sound library in `menu`: General MIDI and Synth, each with a submenu for each family,
+        """The sound library in `menu`: General MIDI with a submenu for each family, Synth with its sounds,
         then My sounds. `action(name)` is the inline code of the entry of the sound called `name`."""
         library = self.store.data.get_item("library")
-        for section in ("gm", "factory"):
-            node = library.get_node(section)
-            families = menu.menuline(caption=node.attr["caption"]).menu()
-            for family in node.value.get_nodes():
-                self.sound_entries(families.menuline(caption=family.attr["caption"]).menu(), family.value, action)
+        families = menu.menuline(caption="General MIDI").menu()
+        for family in library.get_item("gm").get_nodes():
+            self.sound_entries(families.menuline(caption=family.attr["caption"]).menu(), family.value, action)
+        self.sound_entries(menu.menuline(caption="Synth").menu(), library.get_item("factory"), action)
         menu.menuline("-")
         saved = library.get_item("saved")
         if len(saved):

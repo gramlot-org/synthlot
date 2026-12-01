@@ -76,12 +76,12 @@ async def test_tools_list(mcp):
 
 async def test_play_an_instrument(mcp):
     await open_page(mcp.client)
-    assert (await mcp.call("add_instrument", name="Piano", sound="Electric piano"))["structuredContent"] == {"id": "i2"}
+    assert (await mcp.call("add_instrument", name="Piano", sound="Electric Piano 1"))["structuredContent"] == {"id": "i2"}
     played = await mcp.call("play_notes", instrument="i2", notes=["C4", "E4", 67], duration_ms=50)
     assert played["structuredContent"]["notes"] == [60, 64, 67]
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
     assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "oscillators": ["osc1"], "held": []},
-                      {"id": "i2", "name": "Piano", "sound": "Electric piano", "oscillators": ["osc1", "osc2"],
+                      {"id": "i2", "name": "Piano", "sound": "Electric Piano 1", "oscillators": ["osc1", "osc2"],
                        "held": ["C4", "E4", "G4"]}]
     await asyncio.sleep(0.2)
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
@@ -115,11 +115,11 @@ async def test_room_errors_are_tool_errors(mcp):
 
 async def test_knobs_and_sounds(mcp):
     await open_page(mcp.client)
-    assert "Organ" in (await mcp.call("list_sounds"))["structuredContent"]["sounds"]
-    await mcp.call("select_sound", instrument="i1", name="Organ")
+    assert "Drawbar Organ" in (await mcp.call("list_sounds"))["structuredContent"]["sounds"]
+    await mcp.call("select_sound", instrument="i1", name="Drawbar Organ")
     await mcp.call("set_knobs", instrument="i1", sound={"cutoff": 3000}, layers={"osc1": {"waveform": "square"}})
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status[0]["sound"] == "Organ"
+    assert status[0]["sound"] == "Drawbar Organ"
 
 
 async def test_master_volume(mcp):
@@ -140,13 +140,13 @@ async def test_oscillator_tools(mcp):
 async def test_track_tools(mcp):
     await open_page(mcp.client)
     assert (await mcp.call("set_transport", bpm=90, meter=3)).get("isError") is None
-    assert (await mcp.call("add_track", sound="Electric piano"))["structuredContent"] == {"id": "t1"}
+    assert (await mcp.call("add_track", sound="Electric Piano 1"))["structuredContent"] == {"id": "t1"}
     events = [{"at": 0, "length": 3, "notes": ["C3", "E3", "G3"]}, {"at": 3, "length": 3, "notes": ["F3", "A3", "C4"]}]
     result = await mcp.call("set_track", track="t1", events=events)
     assert result["structuredContent"] == {"track": "t1", "events": 2}
     tracks = (await mcp.call("list_tracks"))["structuredContent"]
     assert (tracks["bars"], tracks["beats"]) == (2, 6)
-    assert tracks["tracks"] == [{"id": "t1", "sound": "Electric piano", "muted": False, "events": 2}]
+    assert tracks["tracks"] == [{"id": "t1", "sound": "Electric Piano 1", "muted": False, "events": 2}]
     assert (await mcp.call("play"))["structuredContent"] == {"playing": True}
     assert (await mcp.call("stop"))["structuredContent"] == {"stopped": ["i1"]}
     # An event after the last beat of the loop is a tool error.
@@ -168,7 +168,7 @@ async def test_assistant_tools(mcp):
     names = {tool["name"] for tool in tools}
     assert "add_track" in names and "list_pages" not in names
     assert all("page" not in tool["input_schema"].get("properties", {}) for tool in tools)
-    outcome = await asyncio.to_thread(assistant.call_tool, "add_track", {"sound": "Organ"})
+    outcome = await asyncio.to_thread(assistant.call_tool, "add_track", {"sound": "Drawbar Organ"})
     assert outcome["isError"] is False
     tracks = (await mcp.call("list_tracks", page=page))["structuredContent"]["tracks"]
-    assert [track["sound"] for track in tracks] == ["Organ"]
+    assert [track["sound"] for track in tracks] == ["Drawbar Organ"]

@@ -31,21 +31,21 @@ def test_note_name():
 
 def test_add_instrument_copies_the_sound(room):
     first = room.add_instrument()
-    second = room.add_instrument(name="Piano", sound="Electric piano")
+    second = room.add_instrument(name="Piano", sound="Electric Piano 1")
     assert (first, second) == ("i1", "i2")
     assert room.data.get_item("instruments.i1.preset") == "Init saw"
     assert room.data.get_item("instruments.i2.name") == "Piano"
     room.set_knobs("i2", sound={"cutoff": 500})
     # The instrument owns a copy: the library sound stays as it was.
-    label = room.sound_label("Electric piano")
+    label = room.sound_label("Electric Piano 1")
     assert room.data.get_item(f"sounds.{label}.cutoff") == 4000
 
 
 def test_envelope_decay_and_sustain(room):
-    room.add_instrument(sound="Acoustic piano")
+    room.add_instrument(sound="Acoustic Grand Piano")
     assert room.data.get_item("instruments.i1.synth.decay") == 3000
     assert room.data.get_item("instruments.i1.synth.sustain") == 0
-    room.select_sound("i1", "Organ")
+    room.select_sound("i1", "Drawbar Organ")
     # A sound without a decay holds the peak.
     assert room.data.get_item("instruments.i1.synth.sustain") == 100
     room.set_knobs("i1", sound={"decay": 800, "sustain": 40})
@@ -56,13 +56,13 @@ def test_envelope_decay_and_sustain(room):
 
 def test_select_sound(room):
     room.add_instrument()
-    room.select_sound("i1", "Organ")
-    assert room.data.get_item("instruments.i1.preset") == "Organ"
+    room.select_sound("i1", "Drawbar Organ")
+    assert room.data.get_item("instruments.i1.preset") == "Drawbar Organ"
     assert list(room.layers("i1").keys()) == ["osc1", "osc2", "osc3"]
     with pytest.raises(ValueError, match="Unknown sound"):
         room.select_sound("i1", "Nope")
     with pytest.raises(ValueError, match="Unknown instrument"):
-        room.select_sound("i9", "Organ")
+        room.select_sound("i9", "Drawbar Organ")
 
 
 def test_set_knobs_checks_every_value_first(room):
@@ -141,7 +141,7 @@ def test_oscillators(room):
 
 def test_select_sound_replaces_the_oscillators(room):
     room.add_instrument()
-    room.select_sound("i1", "Organ")
+    room.select_sound("i1", "Drawbar Organ")
     assert list(room.layers("i1").keys()) == ["osc1", "osc2", "osc3"]
     room.select_sound("i1", "Acid")
     assert list(room.layers("i1").keys()) == ["osc1"]
@@ -166,7 +166,7 @@ def test_transport(room):
 
 def test_tracks(room):
     assert room.add_track() == "t1"
-    assert room.add_track("Electric piano") == "t2"
+    assert room.add_track("Electric Piano 1") == "t2"
     assert room.add_track("Sub bass") == "t3"
     room.set_track("t2", [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
                           {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
@@ -176,15 +176,15 @@ def test_tracks(room):
     summary = room.tracks()
     assert (summary["bars"], summary["beats"], summary["selected"]) == (2, 8, None)
     assert [(track["id"], track["sound"], track["events"]) for track in summary["tracks"]] == [
-        ("t1", "Init saw", 0), ("t2", "Electric piano", 2), ("t3", "Sub bass", 0)]
+        ("t1", "Init saw", 0), ("t2", "Electric Piano 1", 2), ("t3", "Sub bass", 0)]
     for wrong, message in [({"at": 8, "length": 1, "notes": ["C3"]}, "at"),
                            ({"at": 0, "length": 0, "notes": ["C3"]}, "length"),
                            ({"at": 0, "length": 1, "notes": []}, "notes"),
                            ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown")]:
         with pytest.raises(ValueError, match=message):
             room.set_track("t2", [wrong])
-    room.set_track("t1", [], sound="Organ")
-    assert room.data.get_item("recorder.tracks.t1.preset") == "Organ"
+    room.set_track("t1", [], sound="Drawbar Organ")
+    assert room.data.get_item("recorder.tracks.t1.preset") == "Drawbar Organ"
     assert len(room.data.get_item("recorder.tracks.t1.synth.layers")) == 3
     room.clear_track("t2")
     assert len(room.data.get_item("recorder.tracks.t2.events")) == 0
@@ -195,11 +195,11 @@ def test_tracks(room):
 
 def test_selected_track_plays_through_an_instrument(room):
     room.add_instrument()
-    room.add_track("Organ")
+    room.add_track("Drawbar Organ")
     room.add_track("Acid")
     room.arm_track("t1", "i1")
     # The instrument takes the sound of the selected track.
-    assert room.data.get_item("instruments.i1.preset") == "Organ"
+    assert room.data.get_item("instruments.i1.preset") == "Drawbar Organ"
     assert (room.data.get_item("recorder.armed"), room.data.get_item("recorder.linked")) == ("t1", "i1")
     # A change on the instrument goes back to the track when the selection changes.
     room.set_knobs("i1", sound={"cutoff": 1234})
@@ -230,7 +230,7 @@ def test_recorder_settings(room):
 
 
 def test_import_tracks(room):
-    room.add_track("Organ")
+    room.add_track("Drawbar Organ")
     song = {"bpm": 225, "meter": 6, "beats": 13.5, "parts": [
         {"name": "Bass", "program": 33, "drums": False, "notes": [[0, 1, 40, 100], [1.5, 1, 45, 90]]},
         {"name": "", "program": 53, "drums": False, "notes": [[0, 6, 64, 80]]},
@@ -245,7 +245,7 @@ def test_import_tracks(room):
 
 
 def test_new_song(room):
-    room.add_track("Organ")
+    room.add_track("Drawbar Organ")
     room.data.set_item("recorder.bars", 8)
     room.new_song("  Blues in E  ")
     summary = room.tracks()

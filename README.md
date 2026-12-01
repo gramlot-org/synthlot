@@ -28,7 +28,8 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - The sound name in the display of a panel opens the sound library as a menu:
   - General MIDI: the 128 General MIDI programs in their 16 families. The oscillators only
     approximate acoustic instruments and sound effects;
-  - Synth: the synthesizer sounds of the app, by category;
+  - Synth: the synthesizer sounds that General MIDI has no program for, such as Init saw, Sub bass
+    and Supersaw;
   - My sounds: the sounds you saved.
 - The sliders icon opens the Design palette. Its toolbar opens a sound, names and saves the sound
   and adds an oscillator. An instrument has from 1 to 8 oscillators; the × icon removes one.
