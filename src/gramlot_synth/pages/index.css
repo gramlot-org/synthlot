@@ -89,7 +89,8 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 /* The page: a bar with the commands and the Master panel, then the panels. */
 .stage { block-size: 100vh; box-sizing: border-box; }
 .room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
-.room-bar h1 { flex: 1 1 auto; }
+.room-bar h1 { flex: none; }
+.room-bar > .icon-bar { margin-inline-start: auto; }
 .audio-button { font-weight: 600; }
 .master { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); color: var(--synth-accent); }
@@ -103,9 +104,25 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .synth:focus { outline: none; }
 .synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
 .icon-bar { flex: none; inline-size: auto; color: var(--synth-ink); }
-.layer-head .icon-bar { margin-inline-start: auto; }
 .layer-head { gap: .5rem; }
 /* Palettes: the Sound and Design windows of each instrument and the scopes of the Master panel. */
 .palette { --gramlot-surface: #1e1e20; color: var(--synth-ink); }
 .palette-body { padding: .6rem; overflow: auto; display: grid; gap: .5rem; align-content: start; background: #1e1e20; }
 .palette .lissajous-plot { block-size: 100%; }
+
+/* The sound menu sits before the other icons of a toolbar. */
+.panel-commands, .palette-toolbar { display: flex; align-items: center; flex: none; }
+.palette-toolbar { gap: .25rem; padding: .2rem .4rem; background: #1e1e20; }
+.palette-toolbar > .icon-bar { flex: 1 1 auto; }
+/* Oscillator blocks: 132px each, as many in a row as the palette width allows. A wider palette adds
+   columns; the blocks keep their size. Four columns need about 580px. */
+.oscillator-grid { display: grid; grid-template-columns: repeat(auto-fill, 132px); gap: .4rem; }
+.layer.compact { margin: 0; padding: .35rem .45rem; border-radius: 8px; }
+.layer.compact .layer-head { margin-block-end: .2rem; }
+.layer.compact .layer-head h3 { flex: 1 1 auto; font-size: .65rem; letter-spacing: .1em; }
+.layer.compact .waveforms { margin-block-end: .2rem; }
+.layer.compact .knobs { --gramlot-formlet-gap: 2px 4px; }
+.layer.compact .knobs label { font-size: .6rem; }
+
+.focus-icon { inline-size: 26px; block-size: 26px; flex: none; visibility: hidden; }
+.focus-icon.on { visibility: visible; }

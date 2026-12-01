@@ -17,20 +17,22 @@ uv venv && uv pip install -e .
 Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other options go to
 `kajenn serve`, for example `--port 9000` or `--reload`.
 
-Click **Enable audio** or a key: a browser starts audio only after a user gesture.
-
 ## Play
 
-- Click a panel to give it the computer keys. `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
+- Click the speaker icon or a key: a browser starts audio only after a user gesture.
+- Click a panel to give it the computer keys. A keyboard icon beside its name marks it.
+  `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
 - Hold Shift to keep notes. Release Shift to release them.
 - Press Z or X to move the instrument one octave down or up.
-- The note icon on a panel opens the sound library of that instrument. A selection loads the sound.
+- The note icon on a panel opens the sound library as a menu: one submenu for each category,
+  then My sounds.
 - The sliders icon opens the Design palette. Its toolbar opens a sound, names and saves the sound
   and adds an oscillator. An instrument has from 1 to 8 oscillators; the × icon removes one.
+  A wider palette shows more oscillators in a row.
 - Each instrument has its own volume and balance in its Output module.
-- **Add instrument** adds a panel. The bin icon removes it.
-- The **Master** panel sets the output volume. **Waveform**, **Harmonics** and **Lissajous** open
-  scope palettes on the output of every instrument.
+- The keyboard icon with a plus adds an instrument. The bin icon on a panel removes it.
+- The Master block sets the output volume. Its three icons open scope palettes on the output
+  of every instrument: Waveform, Harmonics and Lissajous.
 - Each palette is a window that you can move, resize and close. You can play while it is open.
 
 Each browser window is a separate page with its own instruments.

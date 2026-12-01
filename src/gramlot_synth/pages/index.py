@@ -6,6 +6,7 @@ binds them with `dataBinder`. Each instrument has one panel. Data that only the 
 outside those branches: `focus`, `palettes`, `scope`, `ui`.
 """
 
+import json
 from urllib.parse import quote
 
 from gramlot import endpoint, source
@@ -21,8 +22,15 @@ BLACK_WIDTH = 24
 BLACK_HEIGHT = 125
 FIRST_KEY = 48
 OCTAVES = 3
-# The scope palettes of the Master panel: Data name and caption.
-SCOPES = [("waveform", "Waveform"), ("harmonics", "Harmonics"), ("lissajous", "Lissajous")]
+# The scope palettes of the Master panel: Data name, caption and icon path.
+SCOPES = [
+    ("waveform", "Waveform", "M3 4h18v16H3z M5 12c2-6 4-6 6 0s4 6 6 0"),
+    ("harmonics", "Harmonics", "M3 20h18 M6 20V6 M10 20v-9 M14 20v-5 M18 20v-3"),
+    ("lissajous", "Lissajous", "M4 12c0-5 4-5 8 0s8 5 8 0-4-5-8 0-8 5-8 0"),
+]
+ADD_INSTRUMENT_ICON = "M3 6h18v12H3z M7 6v7 M12 6v7 M17 6v7 M19 2v6 M16 5h6"
+AUDIO_ICON = "M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12"
+KEYBOARD_ICON = "M2 6h20v12H2z M7 6v12 M12 6v12 M17 6v12 M5 6v6h3V6 M10 6v6h3V6 M15 6v6h3V6"
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
     ("sine", "Sine", "M2 12 C5 2 8 2 12 12 C16 22 19 22 22 12"),
@@ -32,9 +40,10 @@ WAVEFORMS = [
 ]
 
 
-# The commands of an instrument panel: name, caption and the SVG path of its icon, on a 24x24 grid.
+# The SVG paths of the icons, on a 24x24 grid.
+SOUND_ICON = "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"
+# The commands of an instrument panel after its sound menu: name, caption and icon path.
 PANEL_COMMANDS = [
-    ("chooser", "Choose sound", "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
     ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
     ("remove", "Remove instrument", "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6"),
 ]
@@ -45,10 +54,11 @@ ADD_ICON = "M12 5v14 M5 12h14"
 CLOSE_ICON = "M6 6l12 12 M18 6L6 18"
 
 
-def icon(path):
-    """An image asset URL with one SVG path; a toolbar paints it with icon_color."""
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" fill="none" stroke="#000" '
-           'stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>')
+def icon(path, color="#000"):
+    """An image asset URL with one SVG path. A toolbar paints it with icon_color; an img shows `color`.
+    The stroke is thin, so that the icon stays light at small sizes."""
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" fill="none" '
+           f'stroke="{color}" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/></svg>')
     return "data:image/svg+xml," + quote(svg, safe="-_.!~*'()")
 
 
@@ -85,15 +95,18 @@ class Page(BasePage):
         stage = root.div(class_="synth-frame stage")
         bar = stage.div(class_="room-bar")
         bar.h1("Gramlot Synth")
-        bar.button("Add instrument", id="add-instrument").dataRpc("add_instrument", result_path="focus")
-        bar.button("^audio.label", id="enable-audio", class_="audio-button").dataController(func="unlockAudio")
         self.master_panel(bar.div(class_="master", datapath="master"))
-        stage.dataFormula("audio.label", "running ? 'Audio on' : 'Enable audio'", running="^audio.running",
-                          _init=True)
+        commands = self.icon_bar(bar, "Page commands")
+        commands.menuline(caption="Add instrument", icon=icon(ADD_INSTRUMENT_ICON),
+                          action="this.SET('ui.addInstrument', Date.now())")
+        commands.menuline(caption="Enable audio", icon=icon(AUDIO_ICON), checked="^audio.running",
+                          action="gramlot.logic.unlockAudio(this)")
+        bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
         # The panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
-        # A sound tree needs its Bag when it starts: it waits for the first snapshot of the library.
-        stage.dataFormula("library_ready", "Boolean(library)", library="^library", _init=True)
+        # The sound menus follow `saved_ids`: it changes only when a sound is saved.
+        stage.dataFormula("saved_ids", "library ? library.getItem('saved').keys().join(',') : ''",
+                          library="^library")
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
@@ -112,11 +125,9 @@ class Page(BasePage):
         self.store.remove_instrument(instrument)
 
     @endpoint
-    def select_sound(self, instrument, selection, **kwargs):
-        """Load the library entry at `selection` into the instrument. A category selects nothing."""
-        node = self.store.data.get_node(f"library.{selection}")
-        if node is not None and "sound" in node.attr:
-            self.store.select_sound(instrument, node.attr["caption"])
+    def select_sound(self, instrument, name, **kwargs):
+        """Load the sound called `name` into the instrument."""
+        self.store.select_sound(instrument, name)
 
     @endpoint
     def save_sound(self, instrument, name, **kwargs):
@@ -133,13 +144,15 @@ class Page(BasePage):
     # -- page sections ------------------------------------------------------------------------------
 
     def master_panel(self, master):
-        """The output volume of the page and the buttons that open the scope palettes."""
+        """The output volume of the page and the icons that open the scope palettes.
+        An icon shows the selection background while its palette is open."""
         master.h2("Master")
         master.knob(value="^.volume", min=0, max=100, step=1, size=36, showValue=True, live=True,
                     aria_label="Master volume")
-        for name, caption in SCOPES:
-            master.button(caption, class_="palette-button").dataController(
-                f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
+        scopes = self.icon_bar(master, "Scopes")
+        for name, caption, path in SCOPES:
+            scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
+                            action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
 
     def palette(self, root, title, open_path, geometry, **kwargs):
         """A nonmodal window that the user can move, resize and close, opened by `open_path`.
@@ -176,34 +189,48 @@ class Page(BasePage):
                               connect_onkeyup=f"gramlot.logic.computerKey(this, event, false, '{instrument_id}')")
         header = pane.header(class_="synth-header")
         header.h2("^.name")
+        # The keyboard icon marks the panel that receives the computer keys.
+        header.img(src=icon(KEYBOARD_ICON, "#ff8a1f"), alt="Computer keys", title="This panel takes the computer keys",
+                   class_=f"^focus:={{}} === '{instrument_id}' ? 'focus-icon on' : 'focus-icon'")
         self.display(header.formlet(columns=5, class_="display"), ui)
-        commands = self.icon_bar(header, "Instrument commands")
+        commands = header.div(class_="panel-commands")
+        self.sound_menu_slot(commands, instrument_id, SOUND_ICON)
+        commands = self.icon_bar(commands, "Instrument commands")
         for name, caption, path in PANEL_COMMANDS:
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
         header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
         self.keyboard(pane.div(class_="keybed"), instrument_id)
-        self.sound_chooser(pane, instrument_id)
+        # A sound menu entry writes `ui.<id>.pick`; the change loads the sound.
+        header.dataRpc("select_sound", instrument=instrument_id, name=f"^{ui}.pick", _if="name",
+                       _onResult=f"this.SET('{ui}.pick', null)")
         self.sound_designer(pane, instrument_id)
 
-    def sound_chooser(self, pane, instrument_id):
-        """The sound library of one instrument: a selection loads the sound into it."""
-        ui = f"ui.{instrument_id}"
-        pane.dataFormula(f"{ui}.chooserTitle", "'Sound · ' + name", name="^.name", _init=True)
-        body = self.palette(pane, f"^{ui}.chooserTitle", f"{ui}.chooser", ("40px", "90px", "280px", "420px"))
-        # The tree reads `searchText` as text from its start.
-        body.dataSetter(f"{ui}.search", "")
-        body.textbox(value=f"^{ui}.search", placeholder="Search", width="100%", live=True)
-        body.div().remote("sound_tree", instrument=instrument_id, ready="^library_ready", _if="ready",
-                          _cachedRemote=True)
-        body.dataRpc("select_sound", instrument=instrument_id, selection=f"^{ui}.selection", _if="selection")
+    def sound_menu_slot(self, parent, instrument_id, icon_path):
+        """A place for the sound menu of an instrument. It is built again when a sound is saved."""
+        parent.div(class_="sound-menu").remote("sound_menu", instrument=instrument_id, icon_path=icon_path,
+                                               saved="^saved_ids", _cachedRemote=True)
 
     @source
-    def sound_tree(self, root, instrument=None, **kwargs):
-        ui = f"ui.{instrument}"
-        root.tree(storepath="library", selectedPath=f"^{ui}.selection", labelAttribute="caption",
-                  hideValues=True, searchText=f"^{ui}.search", selectedLabelClass="chosen-sound")
+    def sound_menu(self, root, instrument=None, icon_path=None, **kwargs):
+        """An icon that opens the sound library as a menu: one submenu for each category, then My sounds.
+        An entry writes the sound name to `ui.<id>.pick`."""
+        library = self.store.data.get_item("library")
+        menu = self.icon_bar(root, "Sound").menuline(caption="Choose sound", icon=icon(icon_path)).menu()
+        for category in library.get_item("factory").get_nodes():
+            self.sound_entries(menu.menuline(caption=category.attr["caption"]).menu(), instrument, category.value)
+        menu.menuline("-")
+        saved = library.get_item("saved")
+        if len(saved):
+            self.sound_entries(menu.menuline(caption="My sounds").menu(), instrument, saved)
+        else:
+            menu.menuline(caption="My sounds", disabled=True)
+
+    def sound_entries(self, menu, instrument_id, sounds):
+        for node in sounds.get_nodes():
+            name = node.attr["caption"]
+            menu.menuline(caption=name, action=f"this.SET('ui.{instrument_id}.pick', {json.dumps(name)})")
 
     def sound_designer(self, pane, instrument_id):
         """The Design palette: a toolbar with Open, Name, Save and Add oscillator, then the oscillators.
@@ -211,9 +238,10 @@ class Page(BasePage):
         ui = f"ui.{instrument_id}"
         pane.dataFormula(f"{ui}.designerTitle", "'Design · ' + name", name="^.name", _init=True)
         pane.dataFormula(f"{ui}.presetName", "preset", preset="^.preset", _init=True)
-        frame = self.palette_frame(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "360px", "560px"))
-        bar = self.icon_bar(frame.top, "Sound commands")
-        bar.menuline(caption="Open sound", icon=icon(OPEN_ICON), action=f"this.SET('{ui}.chooser', true)")
+        frame = self.palette_frame(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "320px", "380px"))
+        top = frame.top.div(class_="palette-toolbar")
+        self.sound_menu_slot(top, instrument_id, OPEN_ICON)
+        bar = self.icon_bar(top, "Sound commands")
         bar.menuline(group=True).textbox(value=f"^{ui}.presetName", placeholder="Name", aria_label="Sound name",
                                          width="10rem")
         bar.menuline(caption="Save sound", icon=icon(SAVE_ICON), action=f"this.SET('{ui}.save', Date.now())")
@@ -226,7 +254,8 @@ class Page(BasePage):
                      _onResult=f"this.SET('{ui}.removeOscillator', null)")
         # The list of oscillators follows `layerIds`: it changes only when an oscillator is added or removed.
         pane.dataFormula(f"{ui}.layerIds", "layers ? layers.keys().join(',') : ''", layers="^.synth.layers")
-        frame.center.contentPane(class_="palette-body").remote(
+        # The grid is a plain div: a contentPane lays out its children inside its own shadow DOM.
+        frame.center.contentPane(class_="palette-body").div(class_="oscillator-grid").remote(
             "oscillators", instrument=instrument_id, ids=f"^{ui}.layerIds", _if="ids", _cachedRemote=True)
 
     @source
@@ -234,7 +263,7 @@ class Page(BasePage):
         """One section for each oscillator of the instrument. The last one has no remove icon."""
         labels = ids.split(",")
         for label in labels:
-            self.layer(root.section(class_="layer", datapath=f"instruments.{instrument}.synth.layers.{label}"),
+            self.layer(root.section(class_="layer compact", datapath=f"instruments.{instrument}.synth.layers.{label}"),
                        instrument, label, removable=len(labels) > 1)
 
     def display(self, readouts, ui):
@@ -265,9 +294,9 @@ class Page(BasePage):
         self.knob(output, ".volume", "Volume", 0, 100, 1)
         self.knob(output, ".balance", "Balance", -100, 100, 1)
 
-    def knob(self, knobs, path, label, minimum, maximum, step):
+    def knob(self, knobs, path, label, minimum, maximum, step, **options):
         knobs.knob(value=f"^{path}", min=minimum, max=maximum, step=step, lbl=label, lbl_position="BC",
-                   showValue=True, live=True)
+                   showValue=True, live=True, **options)
 
     def module(self, parent, title):
         """A titled panel section with a formlet of knobs."""
@@ -276,25 +305,23 @@ class Page(BasePage):
         return section.formlet(columns=1, class_="knobs")
 
     def layer(self, section, instrument_id, label, removable):
-        """One oscillator: on/off, remove, waveform, octave, detune and level."""
+        """One compact oscillator block: on/off, remove, waveform, octave, detune and level."""
         head = section.div(class_="layer-head")
-        head.h3(f"Oscillator {label[3:]}")
+        head.h3(f"Osc {label[3:]}")
         head.checkbox(value="^.on", mode="switch", aria_label=f"Oscillator {label[3:]} on")
         if removable:
             self.icon_bar(head, "Oscillator commands").menuline(
                 caption="Remove oscillator", icon=icon(CLOSE_ICON),
                 action=f"this.SET('ui.{instrument_id}.removeOscillator', '{label}')")
-        waves = section.menu(presentation="bar", labelPosition="tooltip", icon_size=28, icon_color="#ff8a1f",
+        waves = section.menu(presentation="bar", labelPosition="tooltip", icon_size=14, icon_color="#ff8a1f",
                              aria_label="Waveform", class_="waveforms", width="100%")
-        for index, (value, caption, path) in enumerate(WAVEFORMS):
-            if index:
-                waves.spacer(flex=1)
+        for value, caption, path in WAVEFORMS:
             waves.menuline(caption=caption, icon=icon(path), checked=f"^.waveform:={{}} === '{value}'",
                            action=f"this.SET('.waveform', '{value}')")
         knobs = section.formlet(columns=3, class_="knobs")
-        self.knob(knobs, ".octave", "Octave", -2, 2, 1)
-        self.knob(knobs, ".detune", "Detune ¢", -50, 50, 1)
-        self.knob(knobs, ".level", "Level", 0, 100, 1)
+        self.knob(knobs, ".octave", "Oct", -2, 2, 1, size=28)
+        self.knob(knobs, ".detune", "Det ¢", -50, 50, 1, size=28)
+        self.knob(knobs, ".level", "Level", 0, 100, 1, size=28)
 
     def scope_palettes(self, root):
         """The waveform, harmonics and Lissajous figure of the page output, for the last note played."""

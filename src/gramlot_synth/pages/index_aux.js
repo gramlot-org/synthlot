@@ -171,6 +171,7 @@ export class Logic {
             this.watchScope(node);
         }
         if (this.mixer.context.state !== 'running') this.mixer.context.resume();
+        else if (!node.GET('audio.running')) node.SET('audio.running', true);
         this.mixer.sync(node.GET('instruments'), node.GET('master'));
         return this.mixer;
     }
