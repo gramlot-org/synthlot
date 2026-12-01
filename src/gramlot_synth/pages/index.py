@@ -28,8 +28,7 @@ SCOPES = [
     ("harmonics", "Harmonics", "M3 20h18 M6 20V6 M10 20v-9 M14 20v-5 M18 20v-3"),
     ("lissajous", "Lissajous", "M4 12c0-5 4-5 8 0s8 5 8 0-4-5-8 0-8 5-8 0"),
 ]
-ADD_INSTRUMENT_ICON = "M3 6h18v12H3z M7 6v7 M12 6v7 M17 6v7 M19 2v6 M16 5h6"
-AUDIO_ICON = "M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12"
+ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
 KEYBOARD_ICON = "M2 6h20v12H2z M7 6v12 M12 6v12 M17 6v12 M5 6v6h3V6 M10 6v6h3V6 M15 6v6h3V6"
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
@@ -92,15 +91,12 @@ class Page(BasePage):
         root.dataBinder("library", "library")
         root.dataBinder("sounds", "sounds")
         root.dataBinder("master", "master")
-        stage = root.div(class_="synth-frame stage")
+        # Browsers start audio only inside a user gesture: the first click or key on the page starts it.
+        stage = root.div(class_="synth-frame stage", connect_onpointerdown="gramlot.logic.unlockAudio(this)",
+                         connect_onkeydown="gramlot.logic.unlockAudio(this)")
         bar = stage.div(class_="room-bar")
         bar.h1("Gramlot Synth")
         self.master_panel(bar.div(class_="master", datapath="master"))
-        commands = self.icon_bar(bar, "Page commands")
-        commands.menuline(caption="Add instrument", icon=icon(ADD_INSTRUMENT_ICON),
-                          action="this.SET('ui.addInstrument', Date.now())")
-        commands.menuline(caption="Enable audio", icon=icon(AUDIO_ICON), checked="^audio.running",
-                          action="gramlot.logic.unlockAudio(this)")
         bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
         # The panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
@@ -144,15 +140,18 @@ class Page(BasePage):
     # -- page sections ------------------------------------------------------------------------------
 
     def master_panel(self, master):
-        """The output volume of the page and the icons that open the scope palettes.
+        """The output volume of the page, the icons that open the scope palettes and Add instrument.
         An icon shows the selection background while its palette is open."""
         master.h2("Master")
         master.knob(value="^.volume", min=0, max=100, step=1, size=36, showValue=True, live=True,
                     aria_label="Master volume")
-        scopes = self.icon_bar(master, "Scopes")
+        scopes = self.icon_bar(master, "Master commands")
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
+        scopes.menuline("-")
+        scopes.menuline(caption="Add instrument", icon=icon(ADD_INSTRUMENT_ICON),
+                        action="this.SET('ui.addInstrument', Date.now())")
 
     def palette(self, root, title, open_path, geometry, **kwargs):
         """A nonmodal window that the user can move, resize and close, opened by `open_path`.

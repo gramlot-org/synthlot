@@ -19,7 +19,8 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 
 ## Play
 
-- Click the speaker icon or a key: a browser starts audio only after a user gesture.
+- The first click or key on the page starts audio: a browser starts audio only after a user gesture.
+  An MCP client can play only after that first click.
 - Click a panel to give it the computer keys. A keyboard icon beside its name marks it.
   `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
 - Hold Shift to keep notes. Release Shift to release them.
@@ -30,7 +31,7 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
   and adds an oscillator. An instrument has from 1 to 8 oscillators; the × icon removes one.
   A wider palette shows more oscillators in a row.
 - Each instrument has its own volume and balance in its Output module.
-- The keyboard icon with a plus adds an instrument. The bin icon on a panel removes it.
+- The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
 - The Master block sets the output volume. Its three icons open scope palettes on the output
   of every instrument: Waveform, Harmonics and Lissajous.
 - Each palette is a window that you can move, resize and close. You can play while it is open.

@@ -90,7 +90,7 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .stage { block-size: 100vh; box-sizing: border-box; }
 .room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
 .room-bar h1 { flex: none; }
-.room-bar > .icon-bar { margin-inline-start: auto; }
+.room-bar > .master { margin-inline-start: auto; }
 .audio-button { font-weight: 600; }
 .master { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); color: var(--synth-accent); }
