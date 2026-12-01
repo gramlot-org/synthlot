@@ -8,6 +8,7 @@ outside those branches: `focus`, `palettes`, `scope`, `ui`.
 
 import json
 import os
+from pathlib import Path
 from urllib.parse import quote
 
 from genro_bag import Bag
@@ -40,6 +41,11 @@ RECORD_RED = "#ff4d4d"
 PLAY_GREEN = "#4ade80"
 # One size for every toolbar icon: about the height of a field and of a small knob.
 ICON_SIZE = 24
+# The icons of the top bar are smaller: the bar is thin.
+BAR_ICON_SIZE = 18
+# The synthlot logo of the top bar, as an image asset URL.
+LOGO = "data:image/svg+xml," + quote((Path(__file__).parent / "synthlot-logo.svg").read_text(),
+                                     safe="-_.!~*'()")
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
@@ -133,13 +139,16 @@ class Page(BasePage):
         root.dataBinder("recorder", "recorder")
         root.dataBinder("assistant", "assistant")
         # Browsers start audio only inside a user gesture: the first click or key on the page starts it.
-        frame = root.borderContainer(height="100vh", class_="synth-frame",
-                                     connect_onpointerdown="gramlot.logic.unlockAudio(this)",
-                                     connect_onkeydown="gramlot.logic.unlockAudio(this)")
+        page = root.borderContainer(height="100vh", class_="synth-frame",
+                                    connect_onpointerdown="gramlot.logic.unlockAudio(this)",
+                                    connect_onkeydown="gramlot.logic.unlockAudio(this)")
         # A contentPane lays out its children inside its shadow DOM: the row is a plain div.
-        bar = frame.contentPane(region="top").div(class_="room-bar")
-        bar.h1("Gramlot Synth")
-        self.master_panel(bar.div(class_="master block", datapath="master"))
+        bar = page.contentPane(region="top").div(class_="room-bar")
+        bar.img(src=LOGO, alt="synthlot", class_="room-logo")
+        self.master_panel(bar.div(class_="master", datapath="master"))
+        # Under the bar, the sidebar design gives the chat on the right the full height: the recorder
+        # at the bottom stops at the chat.
+        frame = page.borderContainer(region="center", design="sidebar")
         # The chat needs a model: without ANTHROPIC_API_KEY the page has no chat drawer.
         if os.environ.get("ANTHROPIC_API_KEY"):
             self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
@@ -267,9 +276,10 @@ class Page(BasePage):
     def master_panel(self, master):
         """The output volume of the page and the icons that open the scope palettes.
         An icon shows the selection background while its palette is open."""
-        master.h2("Master")
-        self.small_knob(master, "^.volume", "Vol", 0, 100)
-        scopes = self.icon_bar(master, "Master commands", count=len(SCOPES))
+        volume = master.div(class_="master-volume")
+        volume.span("Vol")
+        volume.horizontalSlider(value="^.volume", min=0, max=100, step=1, live=True, aria_label="Master volume")
+        scopes = self.icon_bar(master, "Master commands", size=BAR_ICON_SIZE, count=len(SCOPES))
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")

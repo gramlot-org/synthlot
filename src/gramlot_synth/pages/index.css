@@ -34,16 +34,21 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 
     --gramlot-drawer-reveal: 1; }
 
 /* Section titles: one style for the page title, the panel names and the group names. */
-.room-bar h1, .synth-header h2 { margin: 0; letter-spacing: .25em; text-transform: uppercase; font-weight: 600;
+.synth-header h2 { margin: 0; letter-spacing: .25em; text-transform: uppercase; font-weight: 600;
     color: var(--synth-ink); }
-.room-bar h1 { font-size: .9rem; }
 .synth-header h2 { flex: none; font-size: .85rem; }
 .block h2, .recorder-head > h2, .module h2, .group-label { margin: 0; font-size: .66rem; letter-spacing: .16em;
     text-transform: uppercase; font-weight: 600; color: var(--synth-label); }
 
-/* -- Top bar: the title on the left, Master on the right -------------------------------------------- */
-.room-bar { display: flex; align-items: center; gap: var(--synth-gap); padding: 6px var(--synth-gutter); }
-.room-bar h1 { margin-inline-end: auto; }
+/* -- Top bar: thin and black, the logo on the left, Master on the right ----------------------------- */
+.room-bar { display: flex; align-items: center; gap: var(--synth-gap); box-sizing: border-box; block-size: 36px;
+    padding: 0 var(--synth-gutter); background: #0b0b0c; border-block-end: 1px solid #222224; }
+.room-logo { block-size: 22px; inline-size: auto; margin-inline-end: auto; }
+.master { display: flex; align-items: center; gap: var(--synth-gap); }
+.master-volume { display: flex; align-items: center; gap: 6px; color: var(--synth-label); font-size: .66rem;
+    letter-spacing: .12em; text-transform: uppercase; }
+/* The range input of Gramlot takes its color from --gramlot-brand-blue: here it is the orange accent. */
+.master-volume gramlot-horizontal-slider { inline-size: 90px; --gramlot-brand-blue: var(--synth-accent); }
 .block { display: flex; align-items: center; gap: var(--synth-gap); padding: 4px 10px; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
 .small-knob, .small-field { display: flex; align-items: center; gap: 6px; color: var(--synth-label); font-size: .72rem; }
