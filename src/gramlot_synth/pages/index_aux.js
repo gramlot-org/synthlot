@@ -490,7 +490,8 @@ export class Logic {
                 const event = row.value;
                 return `${event.getItem('at')}/${event.getItem('length')}/${values(event.getItem('notes')).join('.')}`;
             });
-            return `${node.label}=${track.getItem('preset')}|${track.getItem('name')}|${events.join(';')}`;
+            // The name is a live field: it is not in the signature, so typing does not redraw the lanes.
+            return `${node.label}=${track.getItem('preset')}|${events.join(';')}`;
         });
         const signature = `${kwargs.bars}x${kwargs.meter}:${tracks.join(',')}`;
         if (node.GET('ui.recorderSignature') !== signature) node.SET('ui.recorderSignature', signature);

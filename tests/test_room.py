@@ -154,7 +154,8 @@ def test_tracks(room):
     assert room.add_track() == "t1"
     assert room.add_track("Electric piano", name="Chords") == "t2"
     assert room.add_track("Sub bass") == "t3"
-    assert room.data.get_item("recorder.tracks.t3.name") == "Sub bass 3"
+    # Without a name the page shows the sound.
+    assert room.data.get_item("recorder.tracks.t3.name") == ""
     room.set_track("t2", [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
                           {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
     events = room.data.get_item("recorder.tracks.t2.events")

@@ -164,3 +164,57 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .recorder-head .icon-bar { flex: 1 1 auto; }
 .track-instrument { grid-column: 1; grid-row: 2; min-inline-size: 0; overflow: hidden; color: var(--synth-accent); font-size: .75rem;
     --gramlot-menu-bar-padding: 0; }
+
+/* Compact layout: the page is a border container. The bar is one row; the recorder region and the
+   instruments share the rest, with a splitter between them. Nothing scrolls the whole page. */
+.synth-frame { font-size: 13px; }
+.room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-inline-size: none; margin: 0;
+    padding: .35rem .8rem; }
+.room-bar h1 { font-size: .9rem; letter-spacing: .25em; margin-inline-end: auto; }
+.room-bar > .transport { margin-inline-start: 0; }
+.block { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .2rem .55rem; border-radius: 10px;
+    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.block h2 { margin: 0; font-size: .62rem; letter-spacing: .16em; text-transform: uppercase; color: var(--synth-muted); }
+.small-knob { display: flex; align-items: center; gap: .3rem; color: var(--synth-muted); font-size: .68rem; }
+.transport .position { min-inline-size: 3em; font-size: .85rem; }
+.icon-bar { flex: none; }
+.stage { padding: .5rem .8rem; overflow: auto; block-size: auto; }
+/* The recorder region. */
+.recorder { max-inline-size: none; margin: 0; padding: .4rem .8rem; border-radius: 0; border: 0;
+    border-block-end: 1px solid var(--synth-panel-edge); overflow: auto; display: block; }
+.recorder-head { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .3rem; }
+.recorder-head h2 { font-size: .62rem; }
+.recorder-head .icon-bar { flex: none; }
+.push-end { margin-inline-start: auto; }
+.text-menu { color: var(--synth-ink); font-size: .72rem; }
+.recorder-lanes { gap: 3px; }
+.track { grid-template-columns: 300px minmax(0, 1fr); gap: 5px; }
+.track-head { display: flex; align-items: center; gap: .3rem; padding: 1px 4px; }
+.track-head .track-name { flex: 1 1 auto; min-inline-size: 0; font-size: .75rem; --gramlot-field-height: 24px;
+    --gramlot-field-background: transparent; --gramlot-border-control: transparent; }
+.track-instrument { flex: none; max-inline-size: 110px; font-size: .72rem; }
+.lane-plot { block-size: 30px; }
+.ruler .track-head { padding: 0; }
+/* The instrument panel. */
+.synth { padding: .45rem .7rem .6rem; gap: .4rem; border-radius: 12px; }
+.synth-header { gap: .6rem; }
+.synth-header h2 { font-size: .85rem; letter-spacing: .25em; }
+.synth-header .display { max-inline-size: 560px; padding: .15rem .6rem; }
+.display #note, .display .readout { font-size: .9rem; }
+.panel { gap: .5rem; }
+.module { padding: .25rem .45rem .3rem; border-radius: 9px; }
+.module h2 { font-size: .6rem; margin-block-end: .1rem; }
+.knobs label { font-size: .62rem; }
+.keybed { padding: 6px 8px 4px; }
+.keys-hint { margin: .3rem 0 0; }
+.recorder-head > * { flex: none; }
+.text-menu { inline-size: auto; }
+.track-head .icon-bar, .track-head .track-instrument { flex: none; }
+.track-head .track-name { min-inline-size: 70px; }
+/* The header of a track: the name field, the sound menu and the four icons, each with its own width. */
+.track { grid-template-columns: 360px minmax(0, 1fr); }
+.track-head .track-name { flex: 0 0 110px; min-inline-size: 0; inline-size: 110px; overflow: hidden; }
+.track-head .track-instrument { flex: 0 0 100px; max-inline-size: 100px; overflow: hidden; }
+.track-head .icon-bar { margin-inline-start: auto; }
+.track { grid-template-columns: 390px minmax(0, 1fr); }
+.track-head .track-instrument { flex: 0 0 130px; max-inline-size: 130px; }

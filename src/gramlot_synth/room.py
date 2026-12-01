@@ -314,7 +314,7 @@ class Room(PageStore):
             synth = self.data.get_item(f"sounds.{self.sound_label(sound)}").deepcopy()
             track_id = f"t{next(self._track_ids)}"
             self.data.set_item(f"recorder.tracks.{track_id}", Bag(dict(
-                name=name or f"{sound} {track_id[1:]}", preset=sound, synth=synth, muted=False, events=Bag())))
+                name=name or "", preset=sound, synth=synth, muted=False, events=Bag())))
             return track_id
 
     def set_track_sound(self, track_id, name):
