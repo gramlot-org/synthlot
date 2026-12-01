@@ -12,7 +12,7 @@ from itertools import count
 from genro_bag import Bag
 from gramlot import PageStore
 
-from .sounds import DEFAULT_SOUND, FACTORY, LAYERS, WAVEFORMS
+from .sounds import DEFAULT_SOUND, FACTORY, MAX_LAYERS, WAVEFORMS
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 NOTE_PATTERN = re.compile(r"([A-Ga-g])([#b]?)(-?\d)")
@@ -127,35 +127,61 @@ class Room(PageStore):
             self.data.get_item("instruments").pop_node(instrument_id)
 
     def select_sound(self, instrument_id, name):
-        """Load the sound called `name` into one instrument. The knobs of the page follow it."""
+        """Load the sound called `name` into one instrument. The knobs of the page follow it.
+        The knobs of `synth` change one by one; `layers` changes as a whole, because the sound
+        can have another number of oscillators."""
         with self.lock:
             self.instrument(instrument_id)
             synth = self.data.get_item(f"sounds.{self.sound_label(name)}")
-            self.write(f"instruments.{instrument_id}.synth", synth)
+            for node in synth.get_nodes():
+                path = f"instruments.{instrument_id}.synth.{node.label}"
+                self.data.set_item(path, node.value.deepcopy() if isinstance(node.value, Bag) else node.value)
             self.data.set_item(f"instruments.{instrument_id}.preset", name)
 
-    def write(self, path, value):
-        """Write a Bag leaf by leaf, so that the page receives the change of each knob."""
-        if isinstance(value, Bag):
-            for node in value.get_nodes():
-                self.write(f"{path}.{node.label}", node.value)
-        else:
-            self.data.set_item(path, value)
+    def layers(self, instrument_id):
+        """The oscillator layers of one instrument."""
+        return self.instrument(instrument_id).get_item("synth.layers")
+
+    def add_oscillator(self, instrument_id, waveform="sine", octave=0, detune=0, level=70):
+        """Add one oscillator layer to an instrument and return its label. Its number follows the highest one."""
+        if waveform not in WAVEFORMS:
+            raise ValueError(f"waveform must be one of {', '.join(WAVEFORMS)}")
+        checked("octave", octave, LAYER_KNOBS["octave"])
+        checked("detune", detune, LAYER_KNOBS["detune"])
+        checked("level", level, LAYER_KNOBS["level"])
+        with self.lock:
+            layers = self.layers(instrument_id)
+            if len(layers) >= MAX_LAYERS:
+                raise ValueError(f"An instrument has at most {MAX_LAYERS} oscillators")
+            label = f"osc{max((int(key[3:]) for key in layers.keys()), default=0) + 1}"
+            layers.set_item(label, Bag(dict(on=True, waveform=waveform, octave=octave, detune=detune, level=level)))
+            return label
+
+    def remove_oscillator(self, instrument_id, layer):
+        """Remove one oscillator layer. The last layer of an instrument stays."""
+        with self.lock:
+            layers = self.layers(instrument_id)
+            if layers.get_node(layer) is None:
+                raise ValueError(f"Unknown oscillator {layer!r}. Oscillators: {', '.join(layers.keys())}")
+            if len(layers) == 1:
+                raise ValueError("An instrument keeps at least one oscillator")
+            layers.pop_node(layer)
 
     def set_knobs(self, instrument_id, sound=None, layers=None, keyboard=None):
         """Set knobs of one instrument. Every value is checked before the first write.
 
-        `sound` maps SOUND_KNOBS names to values. `layers` maps 'osc1'..'osc3' to a mapping with
-        `on`, `waveform` and LAYER_KNOBS names. `keyboard` maps KEYBOARD_KNOBS names to values.
+        `sound` maps SOUND_KNOBS names to values. `layers` maps the label of an existing oscillator
+        to a mapping with `on`, `waveform` and LAYER_KNOBS names. `keyboard` maps KEYBOARD_KNOBS names to values.
         """
         writes = []
+        known = list(self.layers(instrument_id).keys())
         for name, value in (sound or {}).items():
             if name not in SOUND_KNOBS:
                 raise ValueError(f"Unknown sound knob {name!r}. Known: {', '.join(SOUND_KNOBS)}")
             writes.append((f"synth.{name}", checked(name, value, SOUND_KNOBS[name])))
         for layer, values in (layers or {}).items():
-            if layer not in LAYERS:
-                raise ValueError(f"Unknown layer {layer!r}. Known: {', '.join(LAYERS)}")
+            if layer not in known:
+                raise ValueError(f"Unknown oscillator {layer!r}. Oscillators: {', '.join(known)}")
             for name, value in values.items():
                 path = f"synth.layers.{layer}.{name}"
                 if name == "on":
@@ -223,5 +249,6 @@ class Room(PageStore):
             held = instrument.get_item("held")
             result.append(dict(id=node.label, name=instrument.get_item("name"),
                                sound=instrument.get_item("preset"),
+                               oscillators=list(instrument.get_item("synth.layers").keys()),
                                held=[note_name(int(entry.label[1:])) for entry in held.get_nodes() if entry.value]))
         return result

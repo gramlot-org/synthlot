@@ -10,7 +10,7 @@ from kajenn import AsgiServer
 from gramlot_synth.site import Site
 
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
-         "play_notes", "stop", "set_master"}
+         "play_notes", "stop", "set_master", "add_oscillator", "remove_oscillator"}
 
 
 @asynccontextmanager
@@ -78,8 +78,9 @@ async def test_play_an_instrument(mcp):
     played = await mcp.call("play_notes", instrument="i2", notes=["C4", "E4", 67], duration_ms=50)
     assert played["structuredContent"]["notes"] == [60, 64, 67]
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "held": []},
-                      {"id": "i2", "name": "Piano", "sound": "Electric piano", "held": ["C4", "E4", "G4"]}]
+    assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "oscillators": ["osc1"], "held": []},
+                      {"id": "i2", "name": "Piano", "sound": "Electric piano", "oscillators": ["osc1", "osc2"],
+                       "held": ["C4", "E4", "G4"]}]
     await asyncio.sleep(0.2)
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
     assert status[1]["held"] == []
@@ -123,3 +124,12 @@ async def test_master_volume(mcp):
     await open_page(mcp.client)
     assert (await mcp.call("set_master", volume=40))["structuredContent"] == {"volume": 40}
     assert (await mcp.call("set_master", volume=140))["isError"] is True
+
+
+async def test_oscillator_tools(mcp):
+    await open_page(mcp.client)
+    added = await mcp.call("add_oscillator", instrument="i1", waveform="square", octave=-1)
+    assert added["structuredContent"] == {"instrument": "i1", "oscillator": "osc2"}
+    assert (await mcp.call("set_knobs", instrument="i1", layers={"osc2": {"level": 30}})).get("isError") is None
+    await mcp.call("remove_oscillator", instrument="i1", oscillator="osc2")
+    assert (await mcp.call("remove_oscillator", instrument="i1", oscillator="osc1"))["isError"] is True

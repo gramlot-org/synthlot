@@ -77,7 +77,7 @@ class SynthApplication(Application):
 
     @route(channel_channels="mcp")
     async def list_instruments(self, page: str | None = None) -> dict:
-        """List the instruments of a page: ID, name, current sound and held notes."""
+        """List the instruments of a page: ID, name, current sound, oscillators and held notes."""
         return await self.run(lambda: {"instruments": self.room(page).status()})
 
     @route(channel_channels="mcp")
@@ -103,14 +103,29 @@ class SynthApplication(Application):
         return {"instrument": instrument, "sound": name}
 
     @route(channel_channels="mcp")
+    async def add_oscillator(self, instrument: str, waveform: str = "sine", octave: int = 0, detune: int = 0,
+                             level: int = 70, page: str | None = None) -> dict:
+        """Add an oscillator layer to an instrument (at most 8) and return its label, for example osc2.
+        waveform: sine, triangle, sawtooth, square. octave -2..2, detune -50..50 cents, level 0-100."""
+        layer = await self.run(lambda: self.room(page).add_oscillator(instrument, waveform=waveform, octave=octave,
+                                                                      detune=detune, level=level))
+        return {"instrument": instrument, "oscillator": layer}
+
+    @route(channel_channels="mcp")
+    async def remove_oscillator(self, instrument: str, oscillator: str, page: str | None = None) -> dict:
+        """Remove an oscillator layer of an instrument. The last oscillator stays."""
+        await self.run(lambda: self.room(page).remove_oscillator(instrument, oscillator))
+        return {"instrument": instrument, "removed": oscillator}
+
+    @route(channel_channels="mcp")
     async def set_knobs(self, instrument: str, sound: dict[str, float] | None = None,
                         layers: dict[str, dict[str, Any]] | None = None,
                         keyboard: dict[str, int] | None = None, page: str | None = None) -> dict:
         """Set knobs of an instrument. The page shows the new values.
         sound: attack 0-2000 ms, release 0-3000 ms, cutoff 100-12000 Hz, resonance 0.1-20, volume 0-100,
         balance -100..100, vibratoRate 0.5-12 Hz, vibratoDepth 0-100 cents.
-        layers: osc1, osc2, osc3, each with on (bool), waveform (sine, triangle, sawtooth, square),
-        octave -2..2, detune -50..50 cents, level 0-100.
+        layers: maps an existing oscillator (see list_instruments) to on (bool), waveform (sine, triangle,
+        sawtooth, square), octave -2..2, detune -50..50 cents, level 0-100.
         keyboard: velocity 1-127, transpose -2..2 octaves."""
         await self.run(lambda: self.room(page).set_knobs(instrument, sound=sound, layers=layers, keyboard=keyboard))
         return {"instrument": instrument}

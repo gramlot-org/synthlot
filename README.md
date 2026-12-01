@@ -25,7 +25,8 @@ Click **Enable audio** or a key: a browser starts audio only after a user gestur
 - Hold Shift to keep notes. Release Shift to release them.
 - Press Z or X to move the instrument one octave down or up.
 - The note icon on a panel opens the sound library of that instrument. A selection loads the sound.
-- The sliders icon opens its three oscillators. Save the result under a name.
+- The sliders icon opens the Design palette. Its toolbar opens a sound, names and saves the sound
+  and adds an oscillator. An instrument has from 1 to 8 oscillators; the × icon removes one.
 - Each instrument has its own volume and balance in its Output module.
 - **Add instrument** adds a panel. The bin icon removes it.
 - The **Master** panel sets the output volume. **Waveform**, **Harmonics** and **Lissajous** open
@@ -42,11 +43,13 @@ the MCP client as an HTTP server.
 | Tool | What it does |
 | --- | --- |
 | `list_pages` | The open pages and their instruments |
-| `list_instruments` | The instruments of a page: ID, name, sound, held notes |
+| `list_instruments` | The instruments of a page: ID, name, sound, oscillators, held notes |
 | `list_sounds` | The names of the sounds of the library |
 | `add_instrument` | A new instrument with its panel |
 | `remove_instrument` | Remove an instrument and its panel |
 | `select_sound` | Load a sound of the library into an instrument |
+| `add_oscillator` | Add an oscillator layer to an instrument (at most 8) |
+| `remove_oscillator` | Remove an oscillator layer; the last one stays |
 | `set_knobs` | Set sound, oscillator and keyboard knobs |
 | `set_master` | Set the Master volume |
 | `play_notes` | Play notes together for a duration, for example `["C4", "E4", "G4"]` |

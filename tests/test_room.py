@@ -44,7 +44,7 @@ def test_select_sound(room):
     room.add_instrument()
     room.select_sound("i1", "Organ")
     assert room.data.get_item("instruments.i1.preset") == "Organ"
-    assert room.data.get_item("instruments.i1.synth.layers.osc3.on") is True
+    assert list(room.layers("i1").keys()) == ["osc1", "osc2", "osc3"]
     with pytest.raises(ValueError, match="Unknown sound"):
         room.select_sound("i1", "Nope")
     with pytest.raises(ValueError, match="Unknown instrument"):
@@ -56,6 +56,7 @@ def test_set_knobs_checks_every_value_first(room):
     with pytest.raises(ValueError, match="cutoff"):
         room.set_knobs("i1", sound={"volume": 10, "cutoff": 5})
     assert room.data.get_item("instruments.i1.synth.volume") == 70
+    room.add_oscillator("i1")
     room.set_knobs("i1", sound={"volume": 10}, layers={"osc2": {"on": True, "waveform": "square", "level": 40}},
                    keyboard={"transpose": -1})
     assert room.data.get_item("instruments.i1.synth.volume") == 10
@@ -63,7 +64,7 @@ def test_set_knobs_checks_every_value_first(room):
     assert room.data.get_item("instruments.i1.transpose") == -1
     with pytest.raises(ValueError, match="waveform"):
         room.set_knobs("i1", layers={"osc1": {"waveform": "noise"}})
-    with pytest.raises(ValueError, match="Unknown layer"):
+    with pytest.raises(ValueError, match="Unknown oscillator"):
         room.set_knobs("i1", layers={"osc4": {"on": True}})
 
 
@@ -102,3 +103,31 @@ def test_master_volume(room):
     assert room.data.get_item("master.volume") == 30
     with pytest.raises(ValueError, match="volume"):
         room.set_master(101)
+
+
+def test_oscillators(room):
+    room.add_instrument()
+    assert list(room.layers("i1").keys()) == ["osc1"]
+    assert room.add_oscillator("i1", waveform="square", octave=1) == "osc2"
+    assert room.add_oscillator("i1") == "osc3"
+    room.remove_oscillator("i1", "osc2")
+    # A new label follows the highest one: labels of removed layers are not reused before it.
+    assert room.add_oscillator("i1") == "osc4"
+    with pytest.raises(ValueError, match="waveform"):
+        room.add_oscillator("i1", waveform="noise")
+    for _ in range(5):
+        room.add_oscillator("i1")
+    with pytest.raises(ValueError, match="at most 8"):
+        room.add_oscillator("i1")
+    for label in list(room.layers("i1").keys())[1:]:
+        room.remove_oscillator("i1", label)
+    with pytest.raises(ValueError, match="at least one"):
+        room.remove_oscillator("i1", "osc1")
+
+
+def test_select_sound_replaces_the_oscillators(room):
+    room.add_instrument()
+    room.select_sound("i1", "Organ")
+    assert list(room.layers("i1").keys()) == ["osc1", "osc2", "osc3"]
+    room.select_sound("i1", "Acid")
+    assert list(room.layers("i1").keys()) == ["osc1"]

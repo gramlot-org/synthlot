@@ -3,25 +3,24 @@
 
 from genro_bag import Bag
 
-LAYERS = ("osc1", "osc2", "osc3")
+# An instrument has from 1 to MAX_LAYERS oscillator layers: osc1, osc2, ...
+MAX_LAYERS = 8
 WAVEFORMS = ("sine", "triangle", "sawtooth", "square")
 DEFAULT_SOUND = "Init saw"
 
 
 def sound(attack, release, cutoff, resonance, volume, layers, vibrato=(5, 0)):
-    """One sound: envelope, filter, volume, up to three oscillator layers and vibrato.
+    """One sound: envelope, filter, volume, its oscillator layers and vibrato.
 
-    Each layer is (waveform, octave, detune in cents, level). A missing layer is off.
-    `vibrato` is (rate in Hz, depth in cents).
+    Each layer is (waveform, octave, detune in cents, level). `vibrato` is (rate in Hz, depth in cents).
     """
     rate, depth = vibrato
     result = Bag(dict(attack=attack, release=release, cutoff=cutoff, resonance=resonance, volume=volume,
                       balance=0, vibratoRate=rate, vibratoDepth=depth))
     oscillators = Bag()
-    for index, label in enumerate(LAYERS):
-        waveform, octave, detune, level = layers[index] if index < len(layers) else ("sine", 0, 0, 50)
-        oscillators.set_item(label, Bag(dict(on=index < len(layers), waveform=waveform, octave=octave,
-                                             detune=detune, level=level)))
+    for index, (waveform, octave, detune, level) in enumerate(layers, start=1):
+        oscillators.set_item(f"osc{index}", Bag(dict(on=True, waveform=waveform, octave=octave,
+                                                     detune=detune, level=level)))
     result.set_item("layers", oscillators)
     return result
 

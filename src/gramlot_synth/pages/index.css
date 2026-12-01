@@ -102,7 +102,9 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
 .synth:focus { outline: none; }
 .synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
-.panel-commands { flex: none; inline-size: auto; color: var(--synth-ink); }
+.icon-bar { flex: none; inline-size: auto; color: var(--synth-ink); }
+.layer-head .icon-bar { margin-inline-start: auto; }
+.layer-head { gap: .5rem; }
 /* Palettes: the Sound and Design windows of each instrument and the scopes of the Master panel. */
 .palette { --gramlot-surface: #1e1e20; color: var(--synth-ink); }
 .palette-body { padding: .6rem; overflow: auto; display: grid; gap: .5rem; align-content: start; background: #1e1e20; }

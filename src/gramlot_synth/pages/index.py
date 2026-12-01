@@ -21,7 +21,6 @@ BLACK_WIDTH = 24
 BLACK_HEIGHT = 125
 FIRST_KEY = 48
 OCTAVES = 3
-LAYERS = ["osc1", "osc2", "osc3"]
 # The scope palettes of the Master panel: Data name and caption.
 SCOPES = [("waveform", "Waveform"), ("harmonics", "Harmonics"), ("lissajous", "Lissajous")]
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
@@ -39,6 +38,11 @@ PANEL_COMMANDS = [
     ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
     ("remove", "Remove instrument", "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6"),
 ]
+# The icons of the Design palette toolbar and of the oscillator remove command.
+OPEN_ICON = "M3 7V5h7l2 2h9v12H3z M3 10h18"
+SAVE_ICON = "M5 3h11l3 3v15H5z M8 3v6h8V3 M8 21v-7h8v7"
+ADD_ICON = "M12 5v14 M5 12h14"
+CLOSE_ICON = "M6 6l12 12 M18 6L6 18"
 
 
 def icon(path):
@@ -118,6 +122,14 @@ class Page(BasePage):
     def save_sound(self, instrument, name, **kwargs):
         self.store.save_sound(instrument, name)
 
+    @endpoint
+    def add_oscillator(self, instrument, **kwargs):
+        return self.store.add_oscillator(instrument)
+
+    @endpoint
+    def remove_oscillator(self, instrument, layer, **kwargs):
+        self.store.remove_oscillator(instrument, layer)
+
     # -- page sections ------------------------------------------------------------------------------
 
     def master_panel(self, master):
@@ -131,11 +143,22 @@ class Page(BasePage):
 
     def palette(self, root, title, open_path, geometry, **kwargs):
         """A nonmodal window that the user can move, resize and close, opened by `open_path`.
-        `geometry` is (left, top, width, height) as CSS lengths: the place where it opens first."""
+        `geometry` is (left, top, width, height) as CSS lengths: the place where it opens first.
+        The answer is the body of the window."""
+        return self.palette_frame(root, title, open_path, geometry).center.contentPane(class_="palette-body",
+                                                                                      **kwargs)
+
+    def palette_frame(self, root, title, open_path, geometry):
+        """The frame of a palette, for a palette with a toolbar in its top region."""
         left, top, width, height = geometry
         window = root.floatingPane(title=title, open=f"^{open_path}", left=left, top=top, width=width,
                                    height=height, class_="palette")
-        return window.frame.center.contentPane(class_="palette-body", **kwargs)
+        return window.frame
+
+    def icon_bar(self, parent, label):
+        """A toolbar of orange icons, with the caption of each command as its tooltip."""
+        return parent.menu(presentation="bar", labelPosition="tooltip", icon_size=22, icon_color="#ff8a1f",
+                           aria_label=label, class_="icon-bar")
 
     @source
     def instrument_panels(self, root, ids=None, **kwargs):
@@ -154,8 +177,7 @@ class Page(BasePage):
         header = pane.header(class_="synth-header")
         header.h2("^.name")
         self.display(header.formlet(columns=5, class_="display"), ui)
-        commands = header.menu(presentation="bar", labelPosition="tooltip", icon_size=22, icon_color="#ff8a1f",
-                               aria_label="Instrument commands", class_="panel-commands")
+        commands = self.icon_bar(header, "Instrument commands")
         for name, caption, path in PANEL_COMMANDS:
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
@@ -184,17 +206,36 @@ class Page(BasePage):
                   hideValues=True, searchText=f"^{ui}.search", selectedLabelClass="chosen-sound")
 
     def sound_designer(self, pane, instrument_id):
-        """The oscillator layers of one instrument and the command that saves its sound."""
+        """The Design palette: a toolbar with Open, Name, Save and Add oscillator, then the oscillators.
+        A command icon writes a value under `ui.<id>`; a dataRpc calls the endpoint on that change."""
         ui = f"ui.{instrument_id}"
         pane.dataFormula(f"{ui}.designerTitle", "'Design · ' + name", name="^.name", _init=True)
-        body = self.palette(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "340px", "560px"))
-        for index, layer in enumerate(LAYERS):
-            self.layer(body.section(class_="layer", datapath=f".synth.layers.{layer}"), index + 1)
-        save = body.section(class_="layer")
-        save.h3("Save sound")
-        form = save.formlet(columns=1)
-        form.textbox(value=f"^{ui}.presetName", lbl="Name", width="100%")
-        save.button("Save").dataRpc("save_sound", instrument=instrument_id, name=f"={ui}.presetName")
+        pane.dataFormula(f"{ui}.presetName", "preset", preset="^.preset", _init=True)
+        frame = self.palette_frame(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "360px", "560px"))
+        bar = self.icon_bar(frame.top, "Sound commands")
+        bar.menuline(caption="Open sound", icon=icon(OPEN_ICON), action=f"this.SET('{ui}.chooser', true)")
+        bar.menuline(group=True).textbox(value=f"^{ui}.presetName", placeholder="Name", aria_label="Sound name",
+                                         width="10rem")
+        bar.menuline(caption="Save sound", icon=icon(SAVE_ICON), action=f"this.SET('{ui}.save', Date.now())")
+        bar.spacer(flex=1)
+        bar.menuline(caption="Add oscillator", icon=icon(ADD_ICON), action=f"this.SET('{ui}.addOscillator', Date.now())")
+        pane.dataRpc("save_sound", instrument=instrument_id, name=f"={ui}.presetName", fired=f"^{ui}.save",
+                     _if="fired")
+        pane.dataRpc("add_oscillator", instrument=instrument_id, fired=f"^{ui}.addOscillator", _if="fired")
+        pane.dataRpc("remove_oscillator", instrument=instrument_id, layer=f"^{ui}.removeOscillator", _if="layer",
+                     _onResult=f"this.SET('{ui}.removeOscillator', null)")
+        # The list of oscillators follows `layerIds`: it changes only when an oscillator is added or removed.
+        pane.dataFormula(f"{ui}.layerIds", "layers ? layers.keys().join(',') : ''", layers="^.synth.layers")
+        frame.center.contentPane(class_="palette-body").remote(
+            "oscillators", instrument=instrument_id, ids=f"^{ui}.layerIds", _if="ids", _cachedRemote=True)
+
+    @source
+    def oscillators(self, root, instrument=None, ids=None, **kwargs):
+        """One section for each oscillator of the instrument. The last one has no remove icon."""
+        labels = ids.split(",")
+        for label in labels:
+            self.layer(root.section(class_="layer", datapath=f"instruments.{instrument}.synth.layers.{label}"),
+                       instrument, label, removable=len(labels) > 1)
 
     def display(self, readouts, ui):
         """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""
@@ -234,11 +275,15 @@ class Page(BasePage):
         section.h2(title)
         return section.formlet(columns=1, class_="knobs")
 
-    def layer(self, section, number):
-        """One oscillator: on/off, waveform, octave, detune and level."""
+    def layer(self, section, instrument_id, label, removable):
+        """One oscillator: on/off, remove, waveform, octave, detune and level."""
         head = section.div(class_="layer-head")
-        head.h3(f"Oscillator {number}")
-        head.checkbox(value="^.on", mode="switch", aria_label=f"Oscillator {number} on")
+        head.h3(f"Oscillator {label[3:]}")
+        head.checkbox(value="^.on", mode="switch", aria_label=f"Oscillator {label[3:]} on")
+        if removable:
+            self.icon_bar(head, "Oscillator commands").menuline(
+                caption="Remove oscillator", icon=icon(CLOSE_ICON),
+                action=f"this.SET('ui.{instrument_id}.removeOscillator', '{label}')")
         waves = section.menu(presentation="bar", labelPosition="tooltip", icon_size=28, icon_color="#ff8a1f",
                              aria_label="Waveform", class_="waveforms", width="100%")
         for index, (value, caption, path) in enumerate(WAVEFORMS):
