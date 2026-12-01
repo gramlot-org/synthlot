@@ -116,6 +116,12 @@ class SynthApplication(Application):
         return {"instrument": instrument}
 
     @route(channel_channels="mcp")
+    async def set_master(self, volume: float, page: str | None = None) -> dict:
+        """Set the Master volume of a page, 0-100: the output of every instrument."""
+        await self.run(lambda: self.room(page).set_master(volume))
+        return {"volume": volume}
+
+    @route(channel_channels="mcp")
     async def play_notes(self, instrument: str, notes: list[str | int], duration_ms: int = 500,
                          velocity: int = 100, page: str | None = None) -> dict:
         """Play notes together on an instrument for duration_ms, then release them.

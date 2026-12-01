@@ -10,7 +10,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - A Kajenn application that serves the Gramlot synthesizer page.
-- Many instruments in one page, with a mixer row.
+- Many instruments in one page. Each instrument opens its own Sound and Design palettes.
+- A Master panel with the output volume and the Waveform, Harmonics and Lissajous palettes.
 - The MCP tools `list_pages`, `list_instruments`, `list_sounds`, `add_instrument`, `remove_instrument`,
-  `select_sound`, `set_knobs`, `play_notes` and `stop`.
+  `select_sound`, `set_knobs`, `set_master`, `play_notes` and `stop`.
 - The `gramlot-synth` command.

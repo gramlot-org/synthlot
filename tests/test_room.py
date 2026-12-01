@@ -94,3 +94,11 @@ def test_save_sound(room):
     assert room.sound_names()[-1] == "Mine"
     assert room.data.get_item(f"sounds.{room.sound_label('Mine')}.cutoff") == 1234
     assert room.data.get_item("library.saved").get_node(room.sound_label("Mine")).attr["caption"] == "Mine"
+
+
+def test_master_volume(room):
+    assert room.data.get_item("master.volume") == 80
+    room.set_master(30)
+    assert room.data.get_item("master.volume") == 30
+    with pytest.raises(ValueError, match="volume"):
+        room.set_master(101)

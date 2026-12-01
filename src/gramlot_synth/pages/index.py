@@ -1,9 +1,9 @@
 # Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
 """The synthesizer page: Page and PageStore in Python, Logic in index_aux.js beside it.
 
-The PageStore is the room of the page: `instruments`, `library` and `sounds`. The browser binds
-them with `dataBinder`. Each instrument has one panel. Data that only the browser uses stays
-outside those branches: `focus`, `mix`, `scope`, `ui`.
+The PageStore is the room of the page: `instruments`, `library`, `sounds` and `master`. The browser
+binds them with `dataBinder`. Each instrument has one panel. Data that only the browser uses stays
+outside those branches: `focus`, `palettes`, `scope`, `ui`.
 """
 
 from urllib.parse import quote
@@ -22,6 +22,8 @@ BLACK_HEIGHT = 125
 FIRST_KEY = 48
 OCTAVES = 3
 LAYERS = ["osc1", "osc2", "osc3"]
+# The scope palettes of the Master panel: Data name and caption.
+SCOPES = [("waveform", "Waveform"), ("harmonics", "Harmonics"), ("lissajous", "Lissajous")]
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
     ("sine", "Sine", "M2 12 C5 2 8 2 12 12 C16 22 19 22 22 12"),
@@ -56,8 +58,9 @@ class PageStore(Room, BasePageStore):
 class Page(BasePage):
     """Many synthesizers in one page. Each panel is one instrument: the focused panel takes the computer keys.
 
-    The mouse, the computer keys and Hold mode write `held` of the instrument. The library selection
-    and the Sound drawer change the focused instrument. The Scope drawer shows the output of the page.
+    The mouse, the computer keys and Hold mode write `held` of the instrument. Each panel opens its own
+    Sound and Design palettes. The Master panel sets the output volume and opens the scope palettes,
+    which show the output of every instrument.
     """
 
     title = "Gramlot Synth"
@@ -66,31 +69,24 @@ class Page(BasePage):
         root.dataBinder("instruments", "instruments")
         root.dataBinder("library", "library")
         root.dataBinder("sounds", "sounds")
-        border = root.borderContainer(height="100vh", design="sidebar", class_="synth-frame")
-        self.sounds_drawer(border.contentPane(region="left", width=220, splitter=True, minSize=160, maxSize=360,
-                                              drawer=True, drawer_label="Sounds", class_="sounds-drawer"))
-        border.contentPane(region="right", width=340, splitter=True, minSize=280, maxSize=520,
-                           drawer="close", drawer_label="Sound", class_="sound-drawer").remote(
-            "sound_design", instrument="^focus", _if="instrument")
-        self.scope_drawer(border.contentPane(region="bottom", height=250, splitter=True, minSize=180, maxSize=480,
-                                             drawer="close", drawer_label="Scope", class_="scope-drawer",
-                                             datapath="scope"))
-        stage = border.contentPane(region="center", class_="stage")
+        root.dataBinder("master", "master")
+        stage = root.div(class_="synth-frame stage")
         bar = stage.div(class_="room-bar")
         bar.h1("Gramlot Synth")
         bar.button("Add instrument", id="add-instrument").dataRpc("add_instrument", result_path="focus")
         bar.button("^audio.label", id="enable-audio", class_="audio-button").dataController(func="unlockAudio")
+        self.master_panel(bar.div(class_="master", datapath="master"))
         stage.dataFormula("audio.label", "running ? 'Audio on' : 'Enable audio'", running="^audio.running",
                           _init=True)
-        # The mixer and the panels follow `room_ids`: it changes only when an instrument is added or removed.
+        # The panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
-        stage.div(class_="mixer").remote("mixer", ids="^room_ids", _cachedRemote=True)
+        # A sound tree needs its Bag when it starts: it waits for the first snapshot of the library.
+        stage.dataFormula("library_ready", "Boolean(library)", library="^library", _init=True)
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
-        stage.dataController(func="mixInstruments", instruments="^instruments", mix="^mix")
+        stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
-        stage.dataRpc("select_sound", instrument="=focus", selection="^library_selection",
-                      _if="instrument && selection")
         stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
+        self.scope_palettes(root)
 
     # -- endpoints ----------------------------------------------------------------------------------
 
@@ -105,7 +101,7 @@ class Page(BasePage):
 
     @endpoint
     def select_sound(self, instrument, selection, **kwargs):
-        """Load the library entry at `selection` into the focused instrument. A category selects nothing."""
+        """Load the library entry at `selection` into the instrument. A category selects nothing."""
         node = self.store.data.get_node(f"library.{selection}")
         if node is not None and "sound" in node.attr:
             self.store.select_sound(instrument, node.attr["caption"])
@@ -116,30 +112,22 @@ class Page(BasePage):
 
     # -- page sections ------------------------------------------------------------------------------
 
-    def sounds_drawer(self, drawer):
-        """The sound library of the room: a selection loads the sound into the focused instrument."""
-        drawer.h2("Sounds", class_="drawer-title")
-        drawer.textbox(value="^sound_search", placeholder="Search", id="sound-search", width="100%", live=True)
-        # The tree needs its Bag when it starts: it waits for the first snapshot of the room library.
-        drawer.dataFormula("library_ready", "Boolean(library)", library="^library", _init=True)
-        drawer.div().remote("sound_tree", ready="^library_ready", _if="ready", _cachedRemote=True)
+    def master_panel(self, master):
+        """The output volume of the page and the buttons that open the scope palettes."""
+        master.h2("Master")
+        master.knob(value="^.volume", min=0, max=100, step=1, size=36, showValue=True, live=True,
+                    aria_label="Master volume")
+        for name, caption in SCOPES:
+            master.button(caption, class_="palette-button").dataController(
+                f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
 
-    @source
-    def sound_tree(self, root, **kwargs):
-        root.tree(storepath="library", selectedPath="^library_selection", labelAttribute="caption",
-                  hideValues=True, searchText="^sound_search", selectedLabelClass="chosen-sound",
-                  id="sound-library")
-
-    @source
-    def mixer(self, root, ids=None, **kwargs):
-        """One strip for each instrument: its name, its sound, a mute switch and a volume, kept in the browser."""
-        for instrument_id in filter(None, (ids or "").split(",")):
-            strip = root.div(class_="strip", datapath=f"mix.{instrument_id}")
-            strip.span(f"^instruments.{instrument_id}.name", class_="strip-name")
-            strip.span(f"^instruments.{instrument_id}.preset", class_="strip-sound")
-            strip.checkbox(value="^.mute", mode="switch", aria_label="Mute")
-            strip.knob(value="^.volume", default=100, min=0, max=100, step=1, size=28, live=True,
-                       aria_label="Mixer volume")
+    def palette(self, root, title, open_path, geometry, **kwargs):
+        """A nonmodal window that the user can move, resize and close, opened by `open_path`.
+        `geometry` is (left, top, width, height) as CSS lengths: the place where it opens first."""
+        left, top, width, height = geometry
+        window = root.floatingPane(title=title, open=f"^{open_path}", left=left, top=top, width=width,
+                                   height=height, class_="palette")
+        return window.frame.center.contentPane(class_="palette-body", **kwargs)
 
     @source
     def instrument_panels(self, root, ids=None, **kwargs):
@@ -158,9 +146,45 @@ class Page(BasePage):
         header = pane.header(class_="synth-header")
         header.h2("^.name")
         self.display(header.formlet(columns=5, class_="display"), ui)
-        header.button("Remove", class_="remove-button").dataRpc("remove_instrument", instrument=instrument_id)
+        commands = header.div(class_="panel-commands")
+        commands.button("Sound…").dataController(f"this.SET('{ui}.chooser', true)")
+        commands.button("Design…").dataController(f"this.SET('{ui}.designer', true)")
+        commands.button("Remove").dataRpc("remove_instrument", instrument=instrument_id)
         self.controls(pane.div(class_="panel"))
         self.keyboard(pane.div(class_="keybed"), instrument_id)
+        self.sound_chooser(pane, instrument_id)
+        self.sound_designer(pane, instrument_id)
+
+    def sound_chooser(self, pane, instrument_id):
+        """The sound library of one instrument: a selection loads the sound into it."""
+        ui = f"ui.{instrument_id}"
+        pane.dataFormula(f"{ui}.chooserTitle", "'Sound · ' + name", name="^.name", _init=True)
+        body = self.palette(pane, f"^{ui}.chooserTitle", f"{ui}.chooser", ("40px", "90px", "280px", "420px"))
+        # The tree reads `searchText` as text from its start.
+        body.dataSetter(f"{ui}.search", "")
+        body.textbox(value=f"^{ui}.search", placeholder="Search", width="100%", live=True)
+        body.div().remote("sound_tree", instrument=instrument_id, ready="^library_ready", _if="ready",
+                          _cachedRemote=True)
+        body.dataRpc("select_sound", instrument=instrument_id, selection=f"^{ui}.selection", _if="selection")
+
+    @source
+    def sound_tree(self, root, instrument=None, **kwargs):
+        ui = f"ui.{instrument}"
+        root.tree(storepath="library", selectedPath=f"^{ui}.selection", labelAttribute="caption",
+                  hideValues=True, searchText=f"^{ui}.search", selectedLabelClass="chosen-sound")
+
+    def sound_designer(self, pane, instrument_id):
+        """The oscillator layers of one instrument and the command that saves its sound."""
+        ui = f"ui.{instrument_id}"
+        pane.dataFormula(f"{ui}.designerTitle", "'Design · ' + name", name="^.name", _init=True)
+        body = self.palette(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "340px", "560px"))
+        for index, layer in enumerate(LAYERS):
+            self.layer(body.section(class_="layer", datapath=f".synth.layers.{layer}"), index + 1)
+        save = body.section(class_="layer")
+        save.h3("Save sound")
+        form = save.formlet(columns=1)
+        form.textbox(value=f"^{ui}.presetName", lbl="Name", width="100%")
+        save.button("Save").dataRpc("save_sound", instrument=instrument_id, name=f"={ui}.presetName")
 
     def display(self, readouts, ui):
         """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""
@@ -200,20 +224,6 @@ class Page(BasePage):
         section.h2(title)
         return section.formlet(columns=1, class_="knobs")
 
-    @source
-    def sound_design(self, root, instrument=None, **kwargs):
-        """The oscillator layers of the focused instrument and the command that saves its sound."""
-        pane = root.div(datapath=f"instruments.{instrument}")
-        pane.h2("^.name", class_="drawer-title")
-        for index, layer in enumerate(LAYERS):
-            self.layer(pane.section(class_="layer", datapath=f".synth.layers.{layer}"), index + 1)
-        save = pane.section(class_="layer")
-        save.h3("Save sound")
-        form = save.formlet(columns=1)
-        form.textbox(value=f"^ui.{instrument}.presetName", lbl="Name", id="preset-name", width="100%")
-        save.button("Save", id="save-preset").dataRpc("save_sound", instrument=instrument,
-                                                      name=f"=ui.{instrument}.presetName")
-
     def layer(self, section, number):
         """One oscillator: on/off, waveform, octave, detune and level."""
         head = section.div(class_="layer-head")
@@ -231,31 +241,32 @@ class Page(BasePage):
         self.knob(knobs, ".detune", "Detune ¢", -50, 50, 1)
         self.knob(knobs, ".level", "Level", 0, 100, 1)
 
-    def scope_drawer(self, drawer):
+    def scope_palettes(self, root):
         """The waveform, harmonics and Lissajous figure of the page output, for the last note played."""
-        scopes = drawer.div(class_="scopes")
-        self.signal_chart(scopes.section(class_="scope", datapath=".waveform"), "Waveform", "milliseconds",
-                          "amplitude", -1, 1, "line")
-        self.signal_chart(scopes.section(class_="scope", datapath=".harmonics"), "Harmonics", "harmonic",
-                          "level", 0, 1, "bar")
-        self.lissajous(scopes.section(class_="scope", datapath=".lissajous"))
+        self.signal_chart(self.palette(root, "Waveform", "palettes.waveform",
+                                       ("calc(100vw - 490px)", "70px", "460px", "240px"),
+                                       datapath="scope.waveform"), "milliseconds", "amplitude", -1, 1, "line")
+        self.signal_chart(self.palette(root, "Harmonics", "palettes.harmonics",
+                                       ("calc(100vw - 490px)", "330px", "460px", "240px"),
+                                       datapath="scope.harmonics"), "harmonic", "level", 0, 1, "bar")
+        self.lissajous(self.palette(root, "Lissajous", "palettes.lissajous",
+                                    ("calc(100vw - 770px)", "70px", "260px", "280px"),
+                                    datapath="scope.lissajous"))
 
     def lissajous(self, pane):
         """The output against itself a quarter period later. The Logic writes `.points`."""
-        pane.h2("Lissajous")
         plot = pane.svg(viewBox="-1.1 -1.1 2.2 2.2", class_="lissajous-plot", role="img", aria_label="Lissajous figure")
         plot.line(x1=-1, y1=0, x2=1, y2=0, class_="lissajous-axis")
         plot.line(x1=0, y1=-1, x2=0, y2=1, class_="lissajous-axis")
         plot.polyline(points="^.points", class_="lissajous-trace")
 
-    def signal_chart(self, pane, title, coordinate, measure, minimum, maximum, chart_type):
+    def signal_chart(self, pane, coordinate, measure, minimum, maximum, chart_type):
         """A chart of `.samples`: a line for the waveform, bars for the harmonics."""
-        pane.h2(title)
         bar = chart_type == "bar"
         pane.chartView(storepath=".samples", rowMode="samples", engine="echarts" if bar else "uplot",
                        chartType=chart_type, captionField=coordinate, valueFields=measure,
                        sampleStart=1 if bar else 0, sampleStep=1 if bar else "^.step", sampleMin=minimum,
-                       sampleMax=maximum, seriesOptions="^.options", legend=False, axes=False, height="160px")
+                       sampleMax=maximum, seriesOptions="^.options", legend=False, axes=False, height="100%")
 
     def keyboard(self, pane, instrument_id):
         """Three octaves plus a final C from FIRST_KEY. The sounding pitch adds the Octave transpose."""

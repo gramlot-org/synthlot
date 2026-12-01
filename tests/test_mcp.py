@@ -10,7 +10,7 @@ from kajenn import AsgiServer
 from gramlot_synth.site import Site
 
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
-         "play_notes", "stop"}
+         "play_notes", "stop", "set_master"}
 
 
 @asynccontextmanager
@@ -117,3 +117,9 @@ async def test_knobs_and_sounds(mcp):
     await mcp.call("set_knobs", instrument="i1", sound={"cutoff": 3000}, layers={"osc1": {"waveform": "square"}})
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
     assert status[0]["sound"] == "Organ"
+
+
+async def test_master_volume(mcp):
+    await open_page(mcp.client)
+    assert (await mcp.call("set_master", volume=40))["structuredContent"] == {"volume": 40}
+    assert (await mcp.call("set_master", volume=140))["isError"] is True

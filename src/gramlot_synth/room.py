@@ -64,7 +64,7 @@ def checked(name, value, limits):
 
 
 class Room(PageStore):
-    """One room: `instruments`, `library` and `sounds`. The page binds them with `dataBinder`."""
+    """One room: `instruments`, `library`, `sounds` and `master`. The page binds them with `dataBinder`."""
 
     def __init__(self):
         super().__init__()
@@ -72,6 +72,7 @@ class Room(PageStore):
 
     def main(self, root):
         self.data.set_item("instruments", Bag())
+        self.data.set_item("master", Bag(dict(volume=80)))
         self.data.set_item("sounds", Bag())
         library = Bag()
         library.set_item("factory", Bag(), caption="Factory", section=True)
@@ -176,6 +177,12 @@ class Room(PageStore):
             self.instrument(instrument_id)
             for path, value in writes:
                 self.data.set_item(f"instruments.{instrument_id}.{path}", value)
+
+    def set_master(self, volume):
+        """Set the Master volume, 0-100: the output of every instrument."""
+        checked("volume", volume, (0, 100))
+        with self.lock:
+            self.data.set_item("master.volume", volume)
 
     def press(self, instrument_id, midi, intensity):
         """Hold one note with `intensity` 1-127: the page starts its voice and lights its key."""

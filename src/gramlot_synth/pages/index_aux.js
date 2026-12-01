@@ -1,4 +1,4 @@
-/** The Logic of the synthesizer room: Web Audio for every instrument of the room, the keys and the scopes.
+/** The Logic of the synthesizer page: Web Audio for every instrument, the keys and the scopes.
  * Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -11,7 +11,7 @@ const FRAME_MS = 50;
 /** Computer keys from C upwards: the home row plays white keys, the row above plays black keys. */
 const COMPUTER_KEYS = 'awsedftgyhujkolp;';
 
-/** One instrument of the room: its voices → low-pass filter → volume → balance → window mix → room bus.
+/** One instrument of the page: its voices → low-pass filter → volume → balance → master bus.
  * `apply` follows the Bag `instruments.<id>`: sound parameters and held notes. */
 class Instrument {
     constructor(mixer) {
@@ -20,9 +20,8 @@ class Instrument {
         this.filter = context.createBiquadFilter();
         this.volume = context.createGain();
         this.panner = context.createStereoPanner();
-        this.channel = context.createGain();
         this.filter.type = 'lowpass';
-        this.filter.connect(this.volume).connect(this.panner).connect(this.channel).connect(mixer.bus);
+        this.filter.connect(this.volume).connect(this.panner).connect(mixer.bus);
         // One vibrato LFO for all voices: its output, scaled to cents, drives the detune of every oscillator.
         this.vibrato = context.createOscillator();
         this.vibratoDepth = context.createGain();
@@ -32,8 +31,8 @@ class Instrument {
         this.activeUntil = 0;
     }
 
-    /** Sound parameters from `synth`, the window mix from `mix`, then the voices from `held`. */
-    apply(instrument, mix) {
+    /** Sound parameters from `synth`, then the voices from `held`. */
+    apply(instrument) {
         const synth = instrument.getItem('synth');
         const now = this.mixer.context.currentTime;
         this.filter.frequency.value = synth.getItem('cutoff');
@@ -42,7 +41,6 @@ class Instrument {
         this.panner.pan.value = (synth.getItem('balance') ?? 0) / 100;
         this.vibrato.frequency.value = synth.getItem('vibratoRate') ?? 5;
         this.vibratoDepth.gain.value = synth.getItem('vibratoDepth') ?? 0;
-        this.channel.gain.value = mix?.getItem('mute') ? 0 : (mix?.getItem('volume') ?? 100) / 100;
         const release = synth.getItem('release') / 1000;
         const wanted = new Map();
         for (const entry of instrument.getItem('held')?.getNodes() ?? []) if (entry.value) wanted.set(Number(entry.label.slice(1)), entry.value);
@@ -108,12 +106,12 @@ class Instrument {
         for (const voice of this.voices.values()) this.releaseVoice(voice, now, 0.05);
         this.voices.clear();
         this.vibrato.stop(now + 0.2);
-        setTimeout(() => this.channel.disconnect(), 300);
+        setTimeout(() => this.panner.disconnect(), 300);
     }
 }
 
-/** The audio of the window: one Instrument for each instrument of the room →
- * room bus → compressor → analyser → speakers. */
+/** The audio of the page: one Instrument for each instrument →
+ * master bus (the Master volume) → compressor → analyser → speakers. */
 class Mixer {
     constructor() {
         this.context = new AudioContext();
@@ -128,8 +126,9 @@ class Mixer {
         this.scopePeak = 0;
     }
 
-    /** Creates, updates and removes the Instrument objects to match `instruments` of the room. */
-    sync(instruments, mix) {
+    /** Creates, updates and removes the Instrument objects to match `instruments`; applies the Master volume. */
+    sync(instruments, master) {
+        this.bus.gain.value = (master?.getItem('volume') ?? 80) / 100;
         const present = new Set();
         for (const node of instruments?.getNodes() ?? []) {
             present.add(node.label);
@@ -138,7 +137,7 @@ class Mixer {
                 instrument = new Instrument(this);
                 this.instruments.set(node.label, instrument);
             }
-            instrument.apply(node.value, mix?.getItem(node.label));
+            instrument.apply(node.value);
         }
         for (const [label, instrument] of this.instruments) {
             if (present.has(label)) continue;
@@ -147,7 +146,7 @@ class Mixer {
         }
     }
 
-    /** The scopes follow the last note started in the room. */
+    /** The scopes follow the last note started on the page. */
     noteStarted(frequency) {
         this.scopeFrequency = frequency;
         this.scopePeak = 0;
@@ -172,13 +171,13 @@ export class Logic {
             this.watchScope(node);
         }
         if (this.mixer.context.state !== 'running') this.mixer.context.resume();
-        this.mixer.sync(node.GET('instruments'), node.GET('mix'));
+        this.mixer.sync(node.GET('instruments'), node.GET('master'));
         return this.mixer;
     }
 
-    /** Every change of the room or of the window mix: the Mixer follows it, once audio is on. */
+    /** Every change of the instruments or of the Master volume: the Mixer follows it, once audio is on. */
     mixInstruments(_node, kwargs) {
-        this.mixer?.sync(kwargs.instruments, kwargs.mix);
+        this.mixer?.sync(kwargs.instruments, kwargs.master);
     }
 
     /** The focus follows the panels of the page: a removed panel passes it to the first one left.
@@ -293,7 +292,7 @@ export class Logic {
         node.SET('.intensity', intensity);
     }
 
-    /** Writes the scopes to Data while the room sounds, at most every FRAME_MS, for the last note played.
+    /** Writes the scopes to Data while the page sounds, at most every FRAME_MS, for the last note played.
      * Waveform: SCOPE_PERIODS periods from a rising zero crossing, so the shape stays still, scaled to the note peak.
      * Harmonics: the level of harmonics 1 to HARMONICS relative to the strongest, from the analyser spectrum.
      * Lissajous: the same window against itself a quarter period later. */

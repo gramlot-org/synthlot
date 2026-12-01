@@ -24,10 +24,13 @@ Click **Enable audio** or a key: a browser starts audio only after a user gestur
 - Click a panel to give it the computer keys. `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
 - Hold Shift to keep notes. Release Shift to release them.
 - Press Z or X to move the instrument one octave down or up.
-- Select a sound in the **Sounds** drawer: it goes to the focused instrument.
-- Edit the oscillators of the focused instrument in the **Sound** drawer. Save the result under a name.
+- **Sound…** on a panel opens the sound library of that instrument. A selection loads the sound.
+- **Design…** on a panel opens its three oscillators. Save the result under a name.
+- Each instrument has its own volume and balance in its Output module.
 - **Add instrument** adds a panel. **Remove** removes it.
-- The mixer row has one strip for each instrument, with a mute switch and a volume.
+- The **Master** panel sets the output volume. **Waveform**, **Harmonics** and **Lissajous** open
+  scope palettes on the output of every instrument.
+- Each palette is a window that you can move, resize and close. You can play while it is open.
 
 Each browser window is a separate page with its own instruments.
 
@@ -45,6 +48,7 @@ the MCP client as an HTTP server.
 | `remove_instrument` | Remove an instrument and its panel |
 | `select_sound` | Load a sound of the library into an instrument |
 | `set_knobs` | Set sound, oscillator and keyboard knobs |
+| `set_master` | Set the Master volume |
 | `play_notes` | Play notes together for a duration, for example `["C4", "E4", "G4"]` |
 | `stop` | Release the held notes of one instrument or of all |
 
@@ -54,7 +58,7 @@ correct.
 
 ## How it works
 
-- `room.py`: `Room`, a Gramlot `PageStore` with `instruments`, `library` and `sounds`.
+- `room.py`: `Room`, a Gramlot `PageStore` with `instruments`, `library`, `sounds` and `master`.
 - `pages/index.py`: the page. Its `PageStore` is a `Room`. The browser `dataBinder` declarations
   carry each change over the PageStore WebSocket, in both directions.
 - `pages/index_aux.js`: the Logic. `Mixer` makes one `Instrument` (a Web Audio chain) for each
