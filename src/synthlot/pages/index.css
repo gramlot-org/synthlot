@@ -15,6 +15,8 @@
     --synth-screen-edge: #3d2612;
     /* One gutter for every edge of the page and one gap between blocks. */
     --synth-gutter: 12px;
+    /* The margin around the bordered boxes: the instrument panels and the chat have the same. */
+    --synth-box-margin: 9px;
     --synth-gap: 8px;
 }
 body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 75%); color: var(--synth-ink); }
@@ -56,7 +58,7 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .icon-bar { flex: none; inline-size: auto; color: var(--synth-ink); }
 
 /* -- Stage: the instrument panels, full width ------------------------------------------------------ */
-.stage { box-sizing: border-box; padding: var(--synth-gutter); overflow: auto; -webkit-user-select: none; user-select: none; }
+.stage { box-sizing: border-box; padding: var(--synth-box-margin); overflow: auto; -webkit-user-select: none; user-select: none; }
 .panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--synth-gap); }
 
 /* -- Instrument panel ---------------------------------------------------------------------------- */
@@ -143,7 +145,7 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .position { min-inline-size: 3.5em; font: 600 .95rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
 .position:empty::after { content: "–"; }
 /* -- Chat: a box with a thin orange border, like an instrument panel, with a small margin ------------ */
-.chat-region { box-sizing: border-box; padding: 6px; }
+.chat-region { box-sizing: border-box; padding: var(--synth-box-margin); }
 .chat-box { box-sizing: border-box; block-size: 100%; border: 1px solid var(--synth-accent); border-radius: 14px;
     overflow: hidden; background: var(--synth-body); }
 .model-menu { flex: none; }
