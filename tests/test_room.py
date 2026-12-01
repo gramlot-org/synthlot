@@ -131,3 +131,39 @@ def test_select_sound_replaces_the_oscillators(room):
     assert list(room.layers("i1").keys()) == ["osc1", "osc2", "osc3"]
     room.select_sound("i1", "Acid")
     assert list(room.layers("i1").keys()) == ["osc1"]
+
+
+def test_transport(room):
+    room.set_transport(bpm=90, meter=3)
+    assert room.data.get_item("transport.bpm") == 90
+    assert room.data.get_item("transport.meter") == 3
+    with pytest.raises(ValueError, match="bpm"):
+        room.set_transport(bpm=300)
+    with pytest.raises(ValueError, match="whole"):
+        room.set_transport(meter=3.5)
+    room.add_instrument()
+    room.press("i1", 60, 100)
+    room.play()
+    assert room.data.get_item("transport.playing") is True
+    room.stop()
+    assert room.data.get_item("transport.playing") is False
+    assert room.status()[0]["held"] == []
+
+
+def test_set_pattern(room):
+    room.add_instrument()
+    room.set_pattern("i1", 2, [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
+                               {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
+    events = room.data.get_item("instruments.i1.pattern.events")
+    assert list(events.get_item("e1.notes").values()) == [48, 52, 55]
+    assert events.get_item("e2.velocity") == 80
+    for wrong, message in [({"at": 8, "length": 1, "notes": ["C3"]}, "at"),
+                           ({"at": 0, "length": 0, "notes": ["C3"]}, "length"),
+                           ({"at": 0, "length": 1, "notes": []}, "notes"),
+                           ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown")]:
+        with pytest.raises(ValueError, match=message):
+            room.set_pattern("i1", 2, [wrong])
+    with pytest.raises(ValueError, match="bars"):
+        room.set_pattern("i1", 17, [])
+    room.clear_pattern("i1")
+    assert len(room.data.get_item("instruments.i1.pattern.events")) == 0

@@ -32,6 +32,10 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
   A wider palette shows more oscillators in a row.
 - Each instrument has its own volume and balance in its Output module.
 - The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
+- The Transport block plays and stops the patterns of all instruments together, in a loop.
+  Its knobs set the tempo (BPM) and the beats of a bar; it shows the current bar and beat.
+- Each panel has a Pattern switch and a piano roll of its pattern. While the transport plays,
+  the notes of the pattern light their keys.
 - The Master block sets the output volume. Its three icons open scope palettes on the output
   of every instrument: Waveform, Harmonics and Lissajous.
 - Each palette is a window that you can move, resize and close. You can play while it is open.
@@ -56,7 +60,11 @@ the MCP client as an HTTP server.
 | `set_knobs` | Set sound, oscillator and keyboard knobs |
 | `set_master` | Set the Master volume |
 | `play_notes` | Play notes together for a duration, for example `["C4", "E4", "G4"]` |
-| `stop` | Release the held notes of one instrument or of all |
+| `set_transport` | Set the tempo (BPM) and the meter (beats per bar) |
+| `set_pattern` | Replace the pattern of an instrument: bars and events (beat, length, notes, velocity) |
+| `clear_pattern` | Remove the events of a pattern |
+| `play` | Start the transport: every enabled pattern plays in a loop |
+| `stop` | Stop the transport and release the held notes, or release one instrument |
 
 Every tool except `list_pages` takes an optional `page` argument. Without it, the tool acts on
 the page opened last. A wrong argument comes back as a tool error with a message the client can
@@ -68,7 +76,7 @@ correct.
 - `pages/index.py`: the page. Its `PageStore` is a `Room`. The browser `dataBinder` declarations
   carry each change over the PageStore WebSocket, in both directions.
 - `pages/index_aux.js`: the Logic. `Mixer` makes one `Instrument` (a Web Audio chain) for each
-  instrument of the page.
+  instrument of the page. `Sequencer` plays the patterns on the Web Audio clock, 120 ms ahead.
 - `application.py`: the Kajenn application. It keeps the room of each open page. Each MCP tool is
   a `@route(channel_channels="mcp")` and runs in a Kajenn operation of the pages dispatcher, as the
   PageStore channel does.

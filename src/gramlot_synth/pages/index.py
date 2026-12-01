@@ -9,6 +9,7 @@ outside those branches: `focus`, `palettes`, `scope`, `ui`.
 import json
 from urllib.parse import quote
 
+from genro_bag import Bag
 from gramlot import endpoint, source
 from gramlot_py_server.kajennspa import Page as BasePage
 from gramlot_py_server.kajennspa import PageStore as BasePageStore
@@ -29,6 +30,11 @@ SCOPES = [
     ("lissajous", "Lissajous", "M4 12c0-5 4-5 8 0s8 5 8 0-4-5-8 0-8 5-8 0"),
 ]
 ADD_INSTRUMENT_ICON = "M4 4h16v16H4z M12 8v8 M8 12h8"
+PLAY_ICON = "M7 5v14l12-7z"
+STOP_ICON = "M6 6h12v12H6z"
+# The piano roll: width of one beat and height of the drawing, in SVG units.
+ROLL_BEAT = 16
+ROLL_HEIGHT = 48
 KEYBOARD_ICON = "M2 6h20v12H2z M7 6v12 M12 6v12 M17 6v12 M5 6v6h3V6 M10 6v6h3V6 M15 6v6h3V6"
 # The waveform choices: value, caption and the SVG path of one icon, drawn on a 24x24 grid.
 WAVEFORMS = [
@@ -61,6 +67,12 @@ def icon(path, color="#000"):
     return "data:image/svg+xml," + quote(svg, safe="-_.!~*'()")
 
 
+def event_notes(event):
+    """The MIDI numbers of a pattern event. A Bag stores a list of notes as a Bag of values."""
+    notes = event.get_item("notes")
+    return list(notes.values()) if isinstance(notes, Bag) else list(notes)
+
+
 class PageStore(Room, BasePageStore):
     """The room of this page, with one instrument at the start. The MCP tools find it by page ID."""
 
@@ -91,11 +103,13 @@ class Page(BasePage):
         root.dataBinder("library", "library")
         root.dataBinder("sounds", "sounds")
         root.dataBinder("master", "master")
+        root.dataBinder("transport", "transport")
         # Browsers start audio only inside a user gesture: the first click or key on the page starts it.
         stage = root.div(class_="synth-frame stage", connect_onpointerdown="gramlot.logic.unlockAudio(this)",
                          connect_onkeydown="gramlot.logic.unlockAudio(this)")
         bar = stage.div(class_="room-bar")
         bar.h1("Gramlot Synth")
+        self.transport_panel(bar.div(class_="transport", datapath="transport"))
         self.master_panel(bar.div(class_="master", datapath="master"))
         bar.dataRpc("add_instrument", result_path="focus", fired="^ui.addInstrument", _if="fired")
         # The panels follow `room_ids`: it changes only when an instrument is added or removed.
@@ -105,6 +119,7 @@ class Page(BasePage):
                           library="^library")
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
+        stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
         stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
         self.scope_palettes(root)
@@ -138,6 +153,18 @@ class Page(BasePage):
         self.store.remove_oscillator(instrument, layer)
 
     # -- page sections ------------------------------------------------------------------------------
+
+    def transport_panel(self, transport):
+        """Play and Stop, the tempo, the meter and the current bar and beat."""
+        transport.h2("Transport")
+        commands = self.icon_bar(transport, "Transport commands")
+        commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
+        commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
+        transport.knob(value="^.bpm", min=40, max=240, step=1, size=36, showValue=True, live=True, lbl="BPM",
+                       lbl_position="BC")
+        transport.knob(value="^.meter", min=2, max=7, step=1, size=28, showValue=True, live=True, lbl="Beats",
+                       lbl_position="BC")
+        transport.div("^ui.position", class_="position", aria_label="Bar and beat")
 
     def master_panel(self, master):
         """The output volume of the page, the icons that open the scope palettes and Add instrument.
@@ -182,6 +209,7 @@ class Page(BasePage):
         """One synthesizer at `instruments.<id>`. Values that only the browser uses go under `ui.<id>`."""
         ui = f"ui.{instrument_id}"
         pane = parent.section(class_=f"^focus:={{}} === '{instrument_id}' ? 'synth focused' : 'synth'",
+                              data_instrument=instrument_id,
                               datapath=f"instruments.{instrument_id}", tabindex=0,
                               connect_onfocusin=f"gramlot.logic.focus(this, '{instrument_id}')",
                               connect_onkeydown=f"gramlot.logic.computerKey(this, event, true, '{instrument_id}')",
@@ -200,6 +228,7 @@ class Page(BasePage):
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
         header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
+        self.pattern_row(pane.div(class_="pattern-row"), instrument_id)
         self.keyboard(pane.div(class_="keybed"), instrument_id)
         # A sound menu entry writes `ui.<id>.pick`; the change loads the sound.
         header.dataRpc("select_sound", instrument=instrument_id, name=f"^{ui}.pick", _if="name",
@@ -264,6 +293,37 @@ class Page(BasePage):
         for label in labels:
             self.layer(root.section(class_="layer compact", datapath=f"instruments.{instrument}.synth.layers.{label}"),
                        instrument, label, removable=len(labels) > 1)
+
+    def pattern_row(self, row, instrument_id):
+        """The Pattern switch and a piano roll of the pattern. The roll is drawn again when its events change."""
+        ui = f"ui.{instrument_id}"
+        row.checkbox(value="^.pattern.enabled", mode="switch", label="Pattern", aria_label="Pattern on")
+        row.dataController(func="patternSignature", pattern="^.pattern", target=f"{ui}.patternSignature")
+        row.div(class_="roll").remote("pattern_roll", instrument=instrument_id, signature=f"^{ui}.patternSignature",
+                                      meter="^transport.meter", _cachedRemote=True)
+
+    @source
+    def pattern_roll(self, root, instrument=None, meter=None, **kwargs):
+        """The events of the pattern as bars on a time line: one column for each beat, a line at each bar.
+        The highest note is at the top."""
+        pattern = self.store.data.get_item(f"instruments.{instrument}.pattern")
+        events = [node.value for node in pattern.get_item("events").get_nodes()]
+        if not events:
+            root.span("No pattern", class_="roll-empty")
+            return
+        beats = pattern.get_item("bars") * meter
+        notes = [note for event in events for note in event_notes(event)]
+        low, high = min(notes), max(notes)
+        step = ROLL_HEIGHT / (high - low + 1)
+        svg = root.svg(viewBox=f"0 0 {beats * ROLL_BEAT} {ROLL_HEIGHT}", preserveAspectRatio="none",
+                       class_="roll-plot", role="img", aria_label="Pattern")
+        for beat in range(beats + 1):
+            svg.line(x1=beat * ROLL_BEAT, y1=0, x2=beat * ROLL_BEAT, y2=ROLL_HEIGHT,
+                     class_="roll-bar" if beat % meter == 0 else "roll-beat")
+        for event in events:
+            for note in event_notes(event):
+                svg.rect(x=event.get_item("at") * ROLL_BEAT, y=(high - note) * step,
+                         width=event.get_item("length") * ROLL_BEAT, height=step, class_="roll-note")
 
     def display(self, readouts, ui):
         """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""

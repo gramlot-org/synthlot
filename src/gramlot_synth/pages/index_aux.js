@@ -10,6 +10,14 @@ const MINIMUM_DB = -100;
 const FRAME_MS = 50;
 /** Computer keys from C upwards: the home row plays white keys, the row above plays black keys. */
 const COMPUTER_KEYS = 'awsedftgyhujkolp;';
+/** The sequencer looks this far ahead, in seconds, and wakes up every TICK_MS milliseconds. */
+const LOOKAHEAD = 0.12;
+const TICK_MS = 25;
+
+/** The values of a Bag of values, or the items of an array: the notes of a pattern event. */
+function values(list) {
+    return Array.isArray(list) ? list : (list?.getNodes() ?? []).map(node => node.value);
+}
 
 /** One instrument of the page: its voices → low-pass filter → volume → balance → master bus.
  * `apply` follows the Bag `instruments.<id>`: sound parameters and held notes. */
@@ -28,7 +36,38 @@ class Instrument {
         this.vibrato.connect(this.vibratoDepth);
         this.vibrato.start();
         this.voices = new Map();
+        // Voices started by the sequencer: they are not in `held` and end by themselves.
+        this.scheduled = new Set();
         this.activeUntil = 0;
+    }
+
+    /** One note of a pattern: it starts at `when` and is released after `seconds`, on the Web Audio clock. */
+    playScheduled(instrument, midi, intensity, when, seconds) {
+        const synth = instrument.getItem('synth');
+        const voice = this.startVoice(when, midi, intensity, synth);
+        const release = synth.getItem('release') / 1000;
+        voice.start = when;
+        // The release starts from the level of the note: at scheduling time the gain is still 0.
+        const end = when + Math.max(seconds, 0.01);
+        const level = intensity / 127 * 0.5;
+        voice.envelope.gain.setValueAtTime(level, end);
+        voice.envelope.gain.linearRampToValueAtTime(0, end + Math.max(0.005, release));
+        for (const oscillator of voice.oscillators) oscillator.stop(end + Math.max(0.005, release) + 0.05);
+        this.scheduled.add(voice);
+        this.activeUntil = Math.max(this.activeUntil, when + seconds + release + 0.2);
+        voice.oscillators[0]?.addEventListener('ended', () => this.scheduled.delete(voice));
+    }
+
+    /** The transport stopped: notes not started yet are dropped, sounding ones fade out. */
+    cancelScheduled() {
+        const now = this.mixer.context.currentTime;
+        for (const voice of this.scheduled) {
+            if (voice.start > now) {
+                voice.envelope.disconnect();
+                for (const oscillator of voice.oscillators) oscillator.stop(voice.start);
+            } else this.releaseVoice(voice, now, 0.05);
+        }
+        this.scheduled.clear();
     }
 
     /** Sound parameters from `synth`, then the voices from `held`. */
@@ -102,6 +141,7 @@ class Instrument {
 
     /** The instrument left the room: its voices fade out and its nodes disconnect after the fade. */
     dispose() {
+        this.cancelScheduled();
         const now = this.mixer.context.currentTime;
         for (const voice of this.voices.values()) this.releaseVoice(voice, now, 0.05);
         this.voices.clear();
@@ -160,6 +200,100 @@ class Mixer {
     }
 }
 
+/** Plays the patterns of every instrument while the transport plays. A beat is a quarter note.
+ * The beat grid is anchored to the Web Audio clock: `anchorBeat` falls at `anchorTime`. A tempo change
+ * moves the anchor to the current beat, so the music goes on from where it is. */
+class Sequencer {
+    constructor(mixer, read, show) {
+        this.mixer = mixer;
+        this.read = read;
+        this.show = show;
+        this.timer = null;
+    }
+
+    get running() {
+        return this.timer !== null;
+    }
+
+    /** Starts from beat 0 a little after now, so the first notes are not late. */
+    start(bpm) {
+        this.bpm = bpm;
+        this.anchorTime = this.mixer.context.currentTime + 0.1;
+        this.anchorBeat = 0;
+        this.scheduledUntil = 0;
+        this.shownBeat = -1;
+        this.timer = setInterval(() => this.tick(), TICK_MS);
+        this.tick();
+    }
+
+    stop() {
+        clearInterval(this.timer);
+        this.timer = null;
+        for (const instrument of this.mixer.instruments.values()) instrument.cancelScheduled();
+        this.show(null);
+    }
+
+    tempo(bpm) {
+        if (!this.running || bpm === this.bpm) return;
+        const now = this.mixer.context.currentTime;
+        this.anchorBeat = Math.max(this.anchorBeat, this.beatAt(now));
+        this.anchorTime = Math.max(this.anchorTime, now);
+        this.bpm = bpm;
+    }
+
+    beatAt(time) {
+        return this.anchorBeat + (time - this.anchorTime) * this.bpm / 60;
+    }
+
+    timeAt(beat) {
+        return this.anchorTime + (beat - this.anchorBeat) * 60 / this.bpm;
+    }
+
+    /** Schedules every event that starts between the last scheduled beat and now + LOOKAHEAD. */
+    tick() {
+        const now = this.mixer.context.currentTime;
+        const from = this.scheduledUntil;
+        const until = this.beatAt(now + LOOKAHEAD);
+        if (until <= from) return;
+        const {instruments, meter} = this.read();
+        for (const node of instruments?.getNodes() ?? []) {
+            const pattern = node.value.getItem('pattern');
+            const instrument = this.mixer.instruments.get(node.label);
+            if (!instrument || !pattern?.getItem('enabled')) continue;
+            const loop = pattern.getItem('bars') * meter;
+            for (const row of pattern.getItem('events')?.getNodes() ?? []) {
+                const event = row.value;
+                const at = event.getItem('at');
+                for (let turn = Math.floor((from - at) / loop); turn * loop + at < until; turn += 1) {
+                    const beat = turn * loop + at;
+                    if (beat < from) continue;
+                    const when = this.timeAt(beat);
+                    const seconds = event.getItem('length') * 60 / this.bpm;
+                    for (const midi of values(event.getItem('notes'))) {
+                        instrument.playScheduled(node.value, midi, event.getItem('velocity'), when, seconds);
+                        this.light(node.label, node.value, midi, when - now, seconds);
+                    }
+                }
+            }
+        }
+        this.scheduledUntil = until;
+        const beat = Math.floor(this.beatAt(now));
+        if (beat >= 0 && beat !== this.shownBeat) {
+            this.shownBeat = beat;
+            this.show(`${Math.floor(beat / meter) + 1}.${beat % meter + 1}`);
+        }
+    }
+
+    /** Lights the screen key of a pattern note while it sounds. The light is only on screen, not in Data. */
+    light(instrumentId, instrument, midi, delay, seconds) {
+        const key = midi - 12 * (instrument.getItem('transpose') ?? 0);
+        const rect = document.querySelector(`[data-instrument="${instrumentId}"] .key[data-midi="${key}"]`);
+        if (!rect) return;
+        setTimeout(() => rect.classList.add('playing'), Math.max(0, delay * 1000));
+        setTimeout(() => rect.classList.remove('playing'), Math.max(0, (delay + seconds) * 1000));
+    }
+}
+
 export class Logic {
     /** Creates the Mixer on the first user gesture and resumes a suspended context: browsers start audio only there.
      * `audio.running` tells the page whether this window plays sound. */
@@ -173,7 +307,36 @@ export class Logic {
         if (this.mixer.context.state !== 'running') this.mixer.context.resume();
         else if (!node.GET('audio.running')) node.SET('audio.running', true);
         this.mixer.sync(node.GET('instruments'), node.GET('master'));
+        if (!this.sequencer?.running && node.GET('transport.playing')) {
+            this.transport(node, {playing: true, bpm: node.GET('transport.bpm')});
+        }
         return this.mixer;
+    }
+
+    /** The transport: Play starts the patterns from beat 0, Stop ends them; a tempo change applies at once.
+     * Without audio the transport waits: the first click on the page starts audio and the patterns. */
+    transport(node, kwargs) {
+        if (!this.mixer) return;
+        if (!this.sequencer) {
+            this.sequencer = new Sequencer(this.mixer,
+                () => ({instruments: node.GET('instruments'), meter: node.GET('transport.meter')}),
+                position => node.SET('ui.position', position));
+        }
+        if (kwargs.playing && !this.sequencer.running) this.sequencer.start(kwargs.bpm);
+        else if (!kwargs.playing && this.sequencer.running) this.sequencer.stop();
+        else this.sequencer.tempo(kwargs.bpm);
+    }
+
+    /** Writes a text that changes only when the events or the bars of a pattern change:
+     * the piano roll follows it, and the Pattern switch does not draw the roll again. */
+    patternSignature(node, kwargs) {
+        const pattern = kwargs.pattern;
+        const events = (pattern?.getItem('events')?.getNodes() ?? []).map(row => {
+            const event = row.value;
+            return `${event.getItem('at')}/${event.getItem('length')}/${values(event.getItem('notes')).join('.')}`;
+        });
+        const signature = `${pattern?.getItem('bars')}:${events.join(';')}`;
+        if (node.GET(kwargs.target) !== signature) node.SET(kwargs.target, signature);
     }
 
     /** Every change of the instruments or of the Master volume: the Mixer follows it, once audio is on. */

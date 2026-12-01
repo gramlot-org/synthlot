@@ -33,6 +33,11 @@ SOUND_KNOBS = {
 LAYER_KNOBS = {"octave": (-2, 2), "detune": (-50, 50), "level": (0, 100)}
 # The knobs of the keyboard, directly under the instrument.
 KEYBOARD_KNOBS = {"velocity": (1, 127), "transpose": (-2, 2)}
+# The transport: tempo in beats per minute and meter in beats per bar. A beat is a quarter note.
+TRANSPORT_KNOBS = {"bpm": (40, 240), "meter": (2, 7)}
+# A pattern: from 1 to MAX_BARS bars and at most MAX_EVENTS events.
+MAX_BARS = 16
+MAX_EVENTS = 256
 
 
 def midi_number(note):
@@ -73,6 +78,7 @@ class Room(PageStore):
     def main(self, root):
         self.data.set_item("instruments", Bag())
         self.data.set_item("master", Bag(dict(volume=80)))
+        self.data.set_item("transport", Bag(dict(bpm=120, meter=4, playing=False)))
         self.data.set_item("sounds", Bag())
         library = Bag()
         library.set_item("factory", Bag(), caption="Factory", section=True)
@@ -117,7 +123,8 @@ class Room(PageStore):
             synth = self.data.get_item(f"sounds.{self.sound_label(sound)}").deepcopy()
             self.data.set_item(f"instruments.{instrument_id}", Bag(dict(
                 name=name or f"Synth {instrument_id[1:]}", preset=sound, synth=synth,
-                held=Bag(), hold=False, velocity=100, transpose=0, note=None, midi=None, intensity=None)))
+                held=Bag(), hold=False, velocity=100, transpose=0, note=None, midi=None, intensity=None,
+                pattern=Bag(dict(bars=1, enabled=True, events=Bag())))))
             return instrument_id
 
     def remove_instrument(self, instrument_id):
@@ -241,6 +248,64 @@ class Room(PageStore):
             self.add_sound(self.data.get_item("library.saved"), name.strip(), synth)
             self.data.set_item(f"instruments.{instrument_id}.preset", name.strip())
 
+    def set_transport(self, bpm=None, meter=None):
+        """Set the tempo (beats per minute) and the meter (beats per bar). The browser keeps the beat."""
+        writes = {name: checked(name, value, TRANSPORT_KNOBS[name])
+                  for name, value in (("bpm", bpm), ("meter", meter)) if value is not None}
+        if "meter" in writes and not isinstance(writes["meter"], int):
+            raise ValueError("meter must be a whole number of beats")
+        with self.lock:
+            for name, value in writes.items():
+                self.data.set_item(f"transport.{name}", value)
+
+    def play(self):
+        """Start the transport: every page plays the enabled patterns from their first beat, in a loop."""
+        with self.lock:
+            self.data.set_item("transport.playing", True)
+
+    def stop(self):
+        """Stop the transport and release every held note."""
+        with self.lock:
+            self.data.set_item("transport.playing", False)
+            for instrument_id in self.data.get_item("instruments").keys():
+                self.release_all(instrument_id)
+
+    def set_pattern(self, instrument_id, bars, events, enabled=True):
+        """Replace the pattern of an instrument: `bars` bars that loop, and `events`.
+
+        Each event is a mapping with `at` (start beat from 0), `length` (beats), `notes` (names or MIDI
+        numbers, played together) and an optional `velocity` 1-127. A beat is a quarter note.
+        """
+        checked("bars", bars, (1, MAX_BARS))
+        if not isinstance(bars, int):
+            raise ValueError("bars must be a whole number")
+        if len(events) > MAX_EVENTS:
+            raise ValueError(f"A pattern has at most {MAX_EVENTS} events")
+        beats = bars * self.data.get_item("transport.meter")
+        rows = Bag()
+        for index, event in enumerate(events, start=1):
+            unknown = set(event) - {"at", "length", "notes", "velocity"}
+            if unknown:
+                raise ValueError(f"Event {index}: unknown keys {', '.join(sorted(unknown))}")
+            at = checked(f"event {index} at", event.get("at"), (0, beats - 0.001))
+            length = checked(f"event {index} length", event.get("length"), (0.01, beats))
+            notes = event.get("notes")
+            if not isinstance(notes, list) or not notes:
+                raise ValueError(f"Event {index}: notes must be a nonempty list")
+            velocity = checked(f"event {index} velocity", event.get("velocity", 100), (1, 127))
+            rows.set_item(f"e{index}", Bag(dict(at=at, length=length, notes=[midi_number(note) for note in notes],
+                                                velocity=velocity)))
+        with self.lock:
+            self.instrument(instrument_id)
+            self.data.set_item(f"instruments.{instrument_id}.pattern", Bag(dict(bars=bars, enabled=enabled,
+                                                                                 events=rows)))
+
+    def clear_pattern(self, instrument_id):
+        """Remove every event of the pattern of an instrument."""
+        with self.lock:
+            self.instrument(instrument_id)
+            self.data.set_item(f"instruments.{instrument_id}.pattern.events", Bag())
+
     def status(self):
         """The instruments of the room with their sound and their held notes, as plain values."""
         result = []
@@ -250,5 +315,8 @@ class Room(PageStore):
             result.append(dict(id=node.label, name=instrument.get_item("name"),
                                sound=instrument.get_item("preset"),
                                oscillators=list(instrument.get_item("synth.layers").keys()),
+                               pattern=dict(bars=instrument.get_item("pattern.bars"),
+                                            enabled=instrument.get_item("pattern.enabled"),
+                                            events=len(instrument.get_item("pattern.events"))),
                                held=[note_name(int(entry.label[1:])) for entry in held.get_nodes() if entry.value]))
         return result

@@ -170,14 +170,48 @@ class SynthApplication(Application):
         await self.run(release)
 
     @route(channel_channels="mcp")
+    async def set_transport(self, bpm: float | None = None, meter: int | None = None, page: str | None = None) -> dict:
+        """Set the tempo and the meter of a page. bpm: 40-240 beats per minute; a beat is a quarter note.
+        meter: 2-7 beats per bar (3 for 3/4, 4 for 4/4)."""
+        await self.run(lambda: self.room(page).set_transport(bpm=bpm, meter=meter))
+        return {"bpm": bpm, "meter": meter}
+
+    @route(channel_channels="mcp")
+    async def set_pattern(self, instrument: str, bars: int, events: list[dict[str, Any]], enabled: bool = True,
+                          page: str | None = None) -> dict:
+        """Replace the pattern of an instrument: `bars` bars that loop while the transport plays.
+        Each event: {"at": start beat from 0, "length": beats, "notes": ["C3", "E3", "G3"], "velocity": 1-127}.
+        The notes of one event sound together. A beat is a quarter note; a bar has `meter` beats
+        (see set_transport). Example, C then F in 4/4, one bar each:
+        bars=2, events=[{"at": 0, "length": 4, "notes": ["C3","E3","G3"]}, {"at": 4, "length": 4, "notes": ["F3","A3","C4"]}].
+        Call play to hear it."""
+        await self.run(lambda: self.room(page).set_pattern(instrument, bars, events, enabled=enabled))
+        return {"instrument": instrument, "bars": bars, "events": len(events)}
+
+    @route(channel_channels="mcp")
+    async def clear_pattern(self, instrument: str, page: str | None = None) -> dict:
+        """Remove every event of the pattern of an instrument."""
+        await self.run(lambda: self.room(page).clear_pattern(instrument))
+        return {"instrument": instrument}
+
+    @route(channel_channels="mcp")
+    async def play(self, page: str | None = None) -> dict:
+        """Start the transport: the page plays the enabled patterns of all instruments together, in a loop.
+        The browser plays sound only after one click on the page."""
+        await self.run(lambda: self.room(page).play())
+        return {"playing": True}
+
+    @route(channel_channels="mcp")
     async def stop(self, instrument: str | None = None, page: str | None = None) -> dict:
-        """Release every held note of one instrument, or of every instrument of a page."""
+        """Without instrument: stop the transport and release every held note of the page.
+        With instrument: release the held notes of that instrument only."""
 
         def release():
             room = self.room(page)
-            targets = [instrument] if instrument else [entry["id"] for entry in room.status()]
-            for target in targets:
-                room.release_all(target)
-            return targets
+            if instrument:
+                room.release_all(instrument)
+                return [instrument]
+            room.stop()
+            return [entry["id"] for entry in room.status()]
 
         return {"stopped": await self.run(release)}

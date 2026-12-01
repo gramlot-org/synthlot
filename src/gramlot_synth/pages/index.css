@@ -90,11 +90,11 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .stage { block-size: 100vh; box-sizing: border-box; }
 .room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
 .room-bar h1 { flex: none; }
-.room-bar > .master { margin-inline-start: auto; }
+.room-bar > .transport { margin-inline-start: auto; }
 .audio-button { font-weight: 600; }
-.master { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
+.master, .transport { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); color: var(--synth-accent); }
-.master h2 { margin: 0; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); }
+.master h2, .transport h2 { margin: 0; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); }
 .panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 72rem; margin-inline: auto; }
 /* The panel keeps the width of the column: a long sound name never widens it. */
 .panels .synth { inline-size: 100%; box-sizing: border-box; min-inline-size: 0; }
@@ -126,3 +126,15 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 
 .focus-icon { inline-size: 26px; block-size: 26px; flex: none; visibility: hidden; }
 .focus-icon.on { visibility: visible; }
+
+.transport .position { min-inline-size: 3.5em; font: 600 1rem ui-monospace, Menlo, monospace; color: var(--synth-accent); }
+/* A pattern note lights its key like a held note. */
+.key.white.playing { fill: #ffc58f; }
+.key.black.playing { fill: #c45f08; }
+.pattern-row { display: flex; align-items: center; gap: .75rem; }
+.pattern-row .roll { flex: 1 1 auto; min-inline-size: 0; }
+.roll-plot { display: block; inline-size: 100%; block-size: 48px; background: #120c06; border: 1px solid #3d2612; border-radius: 6px; }
+.roll-beat { stroke: #2a1a0c; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.roll-bar { stroke: #6b3d14; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.roll-note { fill: var(--synth-accent); stroke: #120c06; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.roll-empty { color: var(--synth-muted); font-size: .75rem; }
