@@ -111,7 +111,9 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .key.black.on, .key.black.playing { fill: #c45f08; }
 
 /* -- Palettes: Design and the scopes ------------------------------------------------------------- */
-.palette { --gramlot-surface: #1e1e20; color: var(--synth-ink); }
+/* The title bar of a palette is graphite, as its body: Gramlot reads it from the header tokens. */
+.palette { --gramlot-surface: #1e1e20; --gramlot-header-background: #151516; --gramlot-header-color: var(--synth-ink);
+    color: var(--synth-ink); }
 .palette-body { padding: .6rem; overflow: auto; display: grid; gap: .5rem; align-content: start; background: #1e1e20; }
 .palette-toolbar { display: flex; align-items: center; flex: none; gap: .25rem; padding: .2rem .4rem; background: #1e1e20; }
 .palette-toolbar > .icon-bar { flex: 1 1 auto; }
