@@ -10,10 +10,11 @@ import json
 from urllib.parse import quote
 
 from genro_bag import Bag
-from gramlot import endpoint, source
+from gramlot import ChatPageStore, ChatPane, endpoint, source
 from gramlot_py_server.kajennspa import Page as BasePage
 from gramlot_py_server.kajennspa import PageStore as BasePageStore
 
+from gramlot_synth.assistant import MODELS, Assistant
 from gramlot_synth.room import MAX_BARS, QUANTIZE, Room
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -84,13 +85,23 @@ def event_notes(event):
     return list(notes.values()) if isinstance(notes, Bag) else list(notes)
 
 
-class PageStore(Room, BasePageStore):
-    """The room of this page, with one instrument at the start. The MCP tools find it by page ID."""
+class PageStore(Room, ChatPageStore, BasePageStore):
+    """The room of this page, with one instrument at the start, and its chat. The MCP tools find it by
+    page ID. A chat message goes to the assistant, which plays the page with the same tools."""
 
     def main(self, root):
         super().main(root)
+        self.data.set_item("assistant", Bag(dict(model="haiku")))
+        self.assistant = Assistant(self, self.application)
         self.add_instrument()
         self.application.register_room(self.page_id, self)
+
+    def conversation_authors(self):
+        return "You", "Synth"
+
+    def process_message(self, text):
+        """The reply comes later: the placeholder answers at once and the assistant replaces it."""
+        return self.assistant.start(text, self.data.get_item("assistant.model"))
 
     def close(self):
         """Closing the page removes its room from the MCP tools."""
@@ -116,6 +127,7 @@ class Page(BasePage):
         root.dataBinder("master", "master")
         root.dataBinder("transport", "transport")
         root.dataBinder("recorder", "recorder")
+        root.dataBinder("assistant", "assistant")
         # Browsers start audio only inside a user gesture: the first click or key on the page starts it.
         frame = root.borderContainer(height="100vh", class_="synth-frame",
                                      connect_onpointerdown="gramlot.logic.unlockAudio(this)",
@@ -125,6 +137,8 @@ class Page(BasePage):
         bar.h1("Gramlot Synth")
         bar.textbox(value="^recorder.title", aria_label="Song name", class_="song-title")
         self.master_panel(bar.div(class_="master block", datapath="master"))
+        self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
+                                           drawer="close", drawer_label="Chat", class_="chat-drawer"))
         # The recorder is the first section of the page; its height follows its tracks.
         stage = frame.contentPane(region="center", class_="stage")
         self.recorder_panel(stage.section(class_="recorder", aria_label="Recorder"))
@@ -213,6 +227,18 @@ class Page(BasePage):
         self.store.remove_oscillator(instrument, layer)
 
     # -- page sections ------------------------------------------------------------------------------
+
+    def chat_drawer(self, drawer):
+        """The chat with the assistant, and the choice of its model in the toolbar."""
+        chat = ChatPane(drawer, datapath="chat", height="100%")
+        top = chat.frame.top.menu(presentation="bar", aria_label="Chat commands", class_="text-menu")
+        top.menuline(group=True).strong("Assistant")
+        top.spacer(flex=1)
+        models = top.menuline(caption="Model").menu()
+        for name in MODELS:
+            models.menuline(caption=name.capitalize(), checked=f"^assistant.model:={{}} === '{name}'",
+                            action=f"this.SET('assistant.model', '{name}')")
+        chat.toolbar.span("^assistant.model", class_="toolbar-label")
 
     def small_knob(self, parent, value, label, minimum, maximum, step=1):
         """A small knob with its label on the left, for the one-row blocks of the bar."""

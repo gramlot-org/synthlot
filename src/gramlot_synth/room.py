@@ -84,6 +84,7 @@ class Room(PageStore):
         self._track_ids = count(1)
 
     def main(self, root):
+        super().main(root)
         self.data.set_item("instruments", Bag())
         self.data.set_item("master", Bag(dict(volume=80)))
         self.data.set_item("transport", Bag(dict(bpm=120, meter=4, playing=False)))

@@ -156,3 +156,19 @@ async def test_track_tools(mcp):
     await mcp.call("clear_track", track="t1")
     await mcp.call("remove_track", track="t1")
     assert (await mcp.call("list_tracks"))["structuredContent"]["tracks"] == []
+
+
+async def test_assistant_tools(mcp):
+    """The assistant lists the MCP tools without `page` and calls them on its own page."""
+    await open_page(mcp.client)
+    page = (await mcp.call("list_pages"))["structuredContent"]["pages"][0]["page"]
+    application = next(app for app in mcp.client._transport.app.applications.values() if hasattr(app, "rooms"))
+    assistant = application.rooms[page].assistant
+    tools = await asyncio.to_thread(assistant.tools)
+    names = {tool["name"] for tool in tools}
+    assert "add_track" in names and "list_pages" not in names
+    assert all("page" not in tool["input_schema"].get("properties", {}) for tool in tools)
+    outcome = await asyncio.to_thread(assistant.call_tool, "add_track", {"sound": "Organ"})
+    assert outcome["isError"] is False
+    tracks = (await mcp.call("list_tracks", page=page))["structuredContent"]["tracks"]
+    assert [track["sound"] for track in tracks] == ["Organ"]

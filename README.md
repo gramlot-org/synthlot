@@ -55,6 +55,19 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 
 Each browser window is a separate page with its own instruments.
 
+## Chat
+
+The Chat drawer on the right talks with an assistant that plays the page with the same tools as an
+MCP client: it prepares tracks, designs sounds and starts the transport. Choose Haiku or Sonnet in its
+Model menu. The assistant needs an Anthropic API key in the environment of the server:
+
+```sh
+ANTHROPIC_API_KEY=... .venv/bin/gramlot-synth
+```
+
+The reply comes when the model finishes; meanwhile the page keeps playing, and the message shows the
+tools it calls.
+
 ## MCP
 
 The MCP endpoint is `http://127.0.0.1:8790/synth/_meta/mcp` (Streamable HTTP). Add this URL to
@@ -96,6 +109,8 @@ correct.
 - `pages/index_aux.js`: the Logic. `Mixer` makes one `Instrument` (a Web Audio chain) for each
   instrument of the page. `Sequencer` plays the tracks on the Web Audio clock, 120 ms ahead.
   `Recording` writes the notes played on the instrument of the selected track into that track.
+- `assistant.py`: the assistant of the chat. It runs a model turn on a thread and calls the MCP tools of
+  the application through its MCP engine, on the server loop.
 - `application.py`: the Kajenn application. It keeps the room of each open page. Each MCP tool is
   a `@route(channel_channels="mcp")` and runs in a Kajenn operation of the pages dispatcher, as the
   PageStore channel does.

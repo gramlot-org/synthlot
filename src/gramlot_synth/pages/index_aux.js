@@ -1,6 +1,7 @@
 /** The Logic of the synthesizer page: Web Audio for every instrument, the keys and the scopes.
  * Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
-import {Bag} from '@gramlot/gramlot';
+import {Bag, chatRender, chatSend, chatCompleted, chatReset, chatResize, chatPickAttachments, chatRenderAttachments,
+    chatRemoveAttachment} from '@gramlot/gramlot';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 // 8192 samples: about 186 ms, enough for three periods of the lowest notes and fine harmonic bins.
@@ -496,6 +497,16 @@ class Recording {
 }
 
 export class Logic {
+    // The chat drawer: the ChatPane handlers of Gramlot core.
+    chatResize(node) { return chatResize(this.page, node); }
+    chatPickAttachments(node) { return chatPickAttachments(this.page, node); }
+    chatRenderAttachments(node, params) { return chatRenderAttachments(this.page, node, params); }
+    chatRemoveAttachment(node) { return chatRemoveAttachment(this.page, node); }
+    chatRender(node, params) { return chatRender(this.page, node, params); }
+    chatSend(node) { return chatSend(this.page, node); }
+    chatCompleted(node, params) { return chatCompleted(this.page, node, params); }
+    chatReset(node) { return chatReset(this.page, node); }
+
     /** Creates the Mixer on the first user gesture and resumes a suspended context: browsers start audio only there.
      * `audio.running` tells the page whether this window plays sound. */
     unlockAudio(node) {
