@@ -12,7 +12,7 @@ from itertools import count
 from genro_bag import Bag
 from gramlot import PageStore
 
-from .sounds import DEFAULT_SOUND, FACTORY, MAX_LAYERS, WAVEFORMS
+from .sounds import DEFAULT_SOUND, FACTORY, GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, MAX_LAYERS, WAVEFORMS
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 NOTE_PATTERN = re.compile(r"([A-Ga-g])([#b]?)(-?\d)")
@@ -40,11 +40,6 @@ TRANSPORT_KNOBS = {"bpm": (40, 240), "meter": (2, 7)}
 # The recorder loop has from 1 to MAX_BARS bars; a track has at most MAX_EVENTS events.
 MAX_BARS = 256
 MAX_EVENTS = 4096
-# A General MIDI program (0-127) chooses the sound of an imported part: the first program of each
-# family of 8, then the sound of the library for that family.
-GM_FAMILIES = ["Electric piano", "Bells", "Organ", "Clav", "Saw bass", "Strings", "Strings", "Bright lead",
-               "Bright lead", "Flute", "Square lead", "Soft pad", "Sci-fi", "Clav", "Metal hit", "Sci-fi"]
-GM_SOUNDS = {52: "Choir", 53: "Choir", 54: "Choir", 32: "Sub bass", 33: "Sub bass", 39: "Acid"}
 # Recording rounds the start of a note to this fraction of a beat; "off" keeps the played time.
 QUANTIZE = {"off": 0, "1/8": 0.5, "1/16": 0.25}
 
@@ -95,14 +90,17 @@ class Room(PageStore):
                                                 recording=False, armed=None, linked=None, tracks=Bag())))
         self.data.set_item("sounds", Bag())
         library = Bag()
-        library.set_item("factory", Bag(), caption="Factory", section=True)
+        library.set_item("gm", Bag(), caption="General MIDI", section=True)
+        library.set_item("factory", Bag(), caption="Synth", section=True)
         library.set_item("saved", Bag(), caption="My sounds", section=True)
         self.data.set_item("library", library)
-        for index, (category, sounds) in enumerate(FACTORY.items()):
-            branch = Bag()
-            library.set_item(f"factory.c{index}", branch, caption=category)
-            for name, build in sounds.items():
-                self.add_sound(branch, name, build())
+        # Each section has one branch for each family or category, and the branch has the sounds.
+        for section, families in (("gm", GENERAL_MIDI), ("factory", FACTORY)):
+            for index, (family, sounds) in enumerate(families.items()):
+                branch = Bag()
+                library.set_item(f"{section}.c{index}", branch, caption=family)
+                for name, build in sounds.items():
+                    self.add_sound(branch, name, build())
 
     def add_sound(self, branch, name, synth):
         """Store `synth` under `sounds` and add its entry to the library `branch`."""
@@ -328,13 +326,14 @@ class Room(PageStore):
                 if value is not None:
                     self.data.set_item(f"recorder.{name}", value)
 
-    def add_track(self, sound=DEFAULT_SOUND, name=None):
-        """Add an empty track with a copy of the sound called `sound`, and return its ID."""
+    def add_track(self, sound=DEFAULT_SOUND):
+        """Add an empty track with a copy of the sound called `sound`, and return its ID.
+        A track has no name: the page shows its sound."""
         with self.lock:
             synth = self.data.get_item(f"sounds.{self.sound_label(sound)}").deepcopy()
             track_id = f"t{next(self._track_ids)}"
             self.data.set_item(f"recorder.tracks.{track_id}", Bag(dict(
-                name=name or "", preset=sound, synth=synth, muted=False, events=Bag())))
+                preset=sound, synth=synth, muted=False, events=Bag())))
             return track_id
 
     def set_track_sound(self, track_id, name):
@@ -380,8 +379,8 @@ class Room(PageStore):
                 self.data.set_item("recorder.linked", None)
             self.data.get_item("recorder.tracks").pop_node(track_id)
 
-    def set_track(self, track_id, events, sound=None, name=None, muted=None):
-        """Replace the events of a track; optionally change its sound, name and mute.
+    def set_track(self, track_id, events, sound=None, muted=None):
+        """Replace the events of a track; optionally change its sound and mute.
 
         Each event is a mapping with `at` (start beat from 0), `length` (beats), `notes` (names or MIDI
         numbers, played together) and an optional `velocity` 1-127. A beat is a quarter note.
@@ -406,8 +405,6 @@ class Room(PageStore):
             track = self.track(track_id)
             if sound is not None:
                 self.set_track_sound(track_id, sound)
-            if name is not None:
-                track.set_item("name", name)
             if muted is not None:
                 track.set_item("muted", bool(muted))
             track.set_item("events", rows)
@@ -424,8 +421,7 @@ class Room(PageStore):
         return dict(title=recorder.get_item("title"), bars=recorder.get_item("bars"),
                     beats=recorder.get_item("bars") * meter,
                     selected=recorder.get_item("armed"),
-                    tracks=[dict(id=node.label, name=node.value.get_item("name"),
-                                 sound=node.value.get_item("preset"), muted=node.value.get_item("muted"),
+                    tracks=[dict(id=node.label, sound=node.value.get_item("preset"), muted=node.value.get_item("muted"),
                                  events=len(node.value.get_item("events")))
                             for node in recorder.get_item("tracks").get_nodes()])
 
@@ -433,7 +429,7 @@ class Room(PageStore):
         """Replace the tracks with the parts of an imported song and set tempo, meter and loop length.
 
         `song` has `bpm`, `meter` (quarter-note beats per bar), `beats` (the end of the last note) and
-        `parts`: each with `name`, `program` (General MIDI), `drums` and `notes` as [beat, length, midi,
+        `parts`: each with `program` (General MIDI), `drums` and `notes` as [beat, length, midi,
         velocity]. A part of the drum channel is left out: the recorder has no drums yet.
         The answer counts the tracks, the notes and the parts left out.
         """
@@ -456,8 +452,8 @@ class Room(PageStore):
                     skipped += 1
                     continue
                 program = int(part["program"])
-                sound = GM_SOUNDS.get(program, GM_FAMILIES[program // 8])
-                track_id = self.add_track(sound, name=part["name"] or "")
+                # The General MIDI program of the part names its sound in the library.
+                track_id = self.add_track(GENERAL_MIDI_PROGRAMS[program])
                 rows = Bag()
                 for index, (at, length, midi, velocity) in enumerate(part["notes"][:MAX_EVENTS], start=1):
                     if 0 <= at < beats:

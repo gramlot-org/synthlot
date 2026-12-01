@@ -36,13 +36,16 @@ STOP_ICON = "M6 6h12v12H6z"
 NEW_SONG_ICON = "M6 3h9l4 4v14H6z M15 3v4h4 M12 10v7 M8.5 13.5h7"
 RECORD_ICON = "M12 6a6 6 0 1 0 .01 0 M12 10a2 2 0 1 0 .01 0"
 RECORD_RED = "#ff4d4d"
+PLAY_GREEN = "#4ade80"
+# One size for every toolbar icon: about the height of a field and of a small knob.
+ICON_SIZE = 24
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
 # The zoom of the recorder: pixels for one beat, from ZOOM_MIN to ZOOM_MAX, ZOOM_DEFAULT at the start.
 ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT = 4, 96, 24
 # The width of a track header, in pixels: the lanes start after it.
-TRACK_HEAD = 340
+TRACK_HEAD = 260
 # The recorder lanes: width of one beat and height of one lane, in SVG units.
 LANE_BEAT = 16
 LANE_HEIGHT = 40
@@ -70,9 +73,9 @@ CLOSE_ICON = "M6 6l12 12 M18 6L6 18"
 
 def icon(path, color="#000"):
     """An image asset URL with one SVG path. A toolbar paints it with icon_color; an img shows `color`.
-    The stroke is thin, so that the icon stays light at small sizes."""
+    The stroke of 1.5 keeps the icon light and readable at ICON_SIZE."""
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" fill="none" '
-           f'stroke="{color}" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/></svg>')
+           f'stroke="{color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>')
     return "data:image/svg+xml," + quote(svg, safe="-_.!~*'()")
 
 
@@ -260,7 +263,7 @@ class Page(BasePage):
         An icon shows the selection background while its palette is open."""
         master.h2("Master")
         self.small_knob(master, "^.volume", "Vol", 0, 100)
-        scopes = self.icon_bar(master, "Master commands", size=18, count=len(SCOPES))
+        scopes = self.icon_bar(master, "Master commands", count=len(SCOPES))
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
@@ -279,11 +282,11 @@ class Page(BasePage):
                                    height=height, class_="palette")
         return window.frame
 
-    def icon_bar(self, parent, label, size=22, count=1):
+    def icon_bar(self, parent, label, size=ICON_SIZE, count=1, color=None):
         """A toolbar of orange icons, with the caption of each command as its tooltip.
         A bar chooses the icons it shows when it is built, before its row has a width: `count` gives it
         the width of its icons, so that no command goes into the overflow menu."""
-        return parent.menu(presentation="bar", labelPosition="tooltip", icon_size=size, icon_color="#ff8a1f",
+        return parent.menu(presentation="bar", labelPosition="tooltip", icon_size=size, icon_color=color or "#ff8a1f",
                            aria_label=label, class_="icon-bar", min_width=f"{count * (size + 20) + 4}px")
 
     @source
@@ -303,8 +306,9 @@ class Page(BasePage):
                               connect_onkeyup=f"gramlot.logic.computerKey(this, event, false, '{instrument_id}')")
         header = pane.header(class_="synth-header")
         header.h2("^.name")
-        self.display(header.formlet(columns=5, class_="display"), instrument_id)
-        commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands", size=20, count=2)
+        # Six columns: the sound name takes two, so a long name does not reach the Note column.
+        self.display(header.formlet(columns=6, class_="display"), instrument_id)
+        commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands", count=2)
         for name, caption, path in PANEL_COMMANDS:
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
@@ -334,11 +338,14 @@ class Page(BasePage):
         self.library_menu(menu, lambda name: f"this.SET('{target}', {json.dumps(name)})")
 
     def library_menu(self, menu, action):
-        """The sound library in `menu`: one submenu for each category, then My sounds.
-        `action(name)` is the inline code of the entry of the sound called `name`."""
+        """The sound library in `menu`: General MIDI and Synth, each with a submenu for each family,
+        then My sounds. `action(name)` is the inline code of the entry of the sound called `name`."""
         library = self.store.data.get_item("library")
-        for category in library.get_item("factory").get_nodes():
-            self.sound_entries(menu.menuline(caption=category.attr["caption"]).menu(), category.value, action)
+        for section in ("gm", "factory"):
+            node = library.get_node(section)
+            families = menu.menuline(caption=node.attr["caption"]).menu()
+            for family in node.value.get_nodes():
+                self.sound_entries(families.menuline(caption=family.attr["caption"]).menu(), family.value, action)
         menu.menuline("-")
         saved = library.get_item("saved")
         if len(saved):
@@ -396,37 +403,46 @@ class Page(BasePage):
         head.h2("Recorder")
         song = self.toolbar_group(head, "Song")
         song.textbox(value="^recorder.title", aria_label="Song name", class_="song-title")
-        bar = self.icon_bar(song, "Song commands", size=18, count=2)
+        bar = self.icon_bar(song, "Song commands", count=2)
         bar.menuline(caption="New song", icon=icon(NEW_SONG_ICON),
                      action="const name = prompt('Name of the new song', 'Untitled'); if (name) this.SET('ui.newSong', name)")
         bar.menuline(caption="Import a MIDI file", icon=icon(IMPORT_ICON), action="gramlot.logic.importMidi(this)")
         transport = self.toolbar_group(head, "Transport", datapath="transport")
-        commands = self.icon_bar(transport, "Transport commands", size=18, count=2)
-        commands.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^.playing", action="this.SET('.playing', true)")
-        commands.menuline(caption="Stop", icon=icon(STOP_ICON), action="this.SET('.playing', false)")
-        # Record has its own bar: its icon is red, as on every recorder.
-        record = transport.menu(presentation="bar", labelPosition="tooltip", icon_size=18, icon_color=RECORD_RED,
-                                aria_label="Record", class_="icon-bar", min_width="42px")
-        record.menuline(caption="Record on the selected track", icon=icon(RECORD_ICON), checked="^recorder.recording",
-                        action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
+        # Each command has its own bar, so each has its own colour: Play green, Stop orange, Record red.
+        # Without tracks there is nothing to play; without a selected track there is nothing to record on.
+        # Play pauses while the music plays, and the next Play goes on from the paused beat.
+        # Stop goes back to the loop start.
+        self.icon_bar(transport, "Play", color=PLAY_GREEN).menuline(
+            caption="Play / Pause", icon=icon(PLAY_ICON), checked="^.playing", disabled="^ui.noTracks",
+            action="gramlot.logic.playPause(this)")
+        self.icon_bar(transport, "Stop").menuline(
+            caption="Stop", icon=icon(STOP_ICON), disabled="^ui.noTracks", action="gramlot.logic.stopTransport(this)")
+        self.icon_bar(transport, "Record", color=RECORD_RED).menuline(
+            caption="Record on the selected track", icon=icon(RECORD_ICON), checked="^recorder.recording",
+            disabled="^recorder.armed:=!{}",
+            action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
         self.small_knob(transport, "^.bpm", "BPM", 40, 240)
         self.number_field(transport, "^.meter", "Beats", 2, 7)
-        transport.div("^ui.position", class_="position", aria_label="Bar and beat")
+        position = transport.div(class_="small-field")
+        position.span("Bar · beat")
+        position.div("^ui.position", class_="position", aria_label="Bar and beat")
         loop = self.toolbar_group(head, "Loop")
         self.number_field(loop, "^recorder.bars", "Bars", 1, MAX_BARS)
-        self.icon_bar(loop, "Metronome", size=18).menuline(
+        self.icon_bar(loop, "Metronome").menuline(
             caption="Metronome", icon=icon(METRONOME_ICON), checked="^recorder.metronome",
             action="this.SET('recorder.metronome', !this.GET('recorder.metronome'))")
-        quantize = loop.menu(presentation="bar", aria_label="Quantize", class_="text-menu", min_width="110px")
+        quantize_field = loop.div(class_="small-field")
+        quantize_field.span("Quantize")
+        quantize = quantize_field.menu(presentation="bar", aria_label="Quantize", class_="text-menu", min_width="80px")
         values = quantize.menuline(caption="^recorder.quantize", label="Quantize").menu()
         for value in QUANTIZE:
             values.menuline(caption=value, checked=f"^recorder.quantize:={{}} === '{value}'",
                             action=f"this.SET('recorder.quantize', '{value}')")
         view = self.toolbar_group(head, "View")
-        zoom = self.icon_bar(view, "Zoom", size=18, count=2)
-        zoom.menuline(caption="Zoom out", icon=icon(ZOOM_OUT_ICON),
+        zoom = self.icon_bar(view, "Zoom", count=2)
+        zoom.menuline(caption="Zoom out", icon=icon(ZOOM_OUT_ICON), disabled="^ui.noTracks",
                       action=f"this.SET('ui.zoom', Math.max({ZOOM_MIN}, Math.round(this.GET('ui.zoom') / 1.5)))")
-        zoom.menuline(caption="Zoom in", icon=icon(ZOOM_IN_ICON),
+        zoom.menuline(caption="Zoom in", icon=icon(ZOOM_IN_ICON), disabled="^ui.noTracks",
                       action=f"this.SET('ui.zoom', Math.min({ZOOM_MAX}, Math.round(this.GET('ui.zoom') * 1.5)))")
         tracks = self.toolbar_group(head, "Tracks")
         self.sound_menu_slot(tracks, "ui.addTrack", ADD_ICON, "Add track")
@@ -435,6 +451,8 @@ class Page(BasePage):
         root.dataRpc("import_midi", song="^ui.import", _if="song",
                      _onResult="this.SET('ui.import', null); this.SET('ui.importStatus', result)",
                      _onError="this.SET('ui.import', null); this.SET('ui.importStatus', String(error.message))")
+        root.dataFormula("ui.noTracks", "!(tracks && tracks.getNodes().length)", tracks="^recorder.tracks",
+                         _init=True)
         root.dataController(func="recorderSignature", tracks="^recorder.tracks", bars="^recorder.bars",
                             meter="^transport.meter")
         root.dataRpc("add_track", sound="^ui.addTrack", _if="sound",
@@ -464,6 +482,11 @@ class Page(BasePage):
         A beat is `zoom` pixels wide: a long song scrolls sideways, and the track headers stay on the left.
         In a lane the highest note of the track is at the top; the playhead moves over every lane."""
         recorder = self.store.data.get_item("recorder")
+        tracks = recorder.get_item("tracks").get_nodes()
+        if not tracks:
+            # Without tracks a ruler has nothing to measure.
+            root.p("No tracks. Add one with + and record it, or ask an MCP client to write it.", class_="lanes-empty")
+            return
         meter = self.store.data.get_item("transport.meter")
         bars = recorder.get_item("bars")
         beats = bars * meter
@@ -477,9 +500,6 @@ class Page(BasePage):
         step = max(1, -(-24 // (meter * zoom)))
         for bar_number in range(bars):
             scale.span(str(bar_number + 1) if bar_number % step == 0 else "", class_="ruler-text")
-        tracks = recorder.get_item("tracks").get_nodes()
-        if not tracks:
-            root.p("No tracks. Add one with + and record it, or ask an MCP client to write it.", class_="lanes-empty")
         for node in tracks:
             self.track_row(root.div(class_="track", style=columns), node.label, node.value, beats, meter)
 
@@ -491,13 +511,11 @@ class Page(BasePage):
         self.library_menu(menu, lambda name: f"this.SET('ui.trackSound', {json.dumps(track_id + '|' + name)})")
 
     def track_row(self, row, track_id, track, beats, meter):
-        """One row: the header (name, sound, mute, more) and the lane of notes. A click on the row selects
-        the track: the keys play it and Record records on it. An empty name shows the sound."""
+        """One row: the header (sound, mute, more) and the lane of notes. A click on the row selects
+        the track: the keys play it and Record records on it. The sound names the track."""
         row.set_attr(class_=f"^recorder.armed:={{}} === '{track_id}' ? 'track selected' : 'track'",
                      connect_onpointerdown=f"gramlot.logic.selectTrack(this, '{track_id}')")
         head = row.div(class_="track-head", datapath=f"recorder.tracks.{track_id}")
-        head.textbox(value="^.name", placeholder=track.get_item("preset"), aria_label="Track name",
-                     class_="track-name", width="100%")
         self.track_sound_menu(head, track_id, track.get_item("preset"))
         head.button("M", class_="^.muted:={} ? 'mute-button on' : 'mute-button'", aria_label="Mute",
                     title="Mute", connect_onclick="this.SET('.muted', !this.GET('.muted'))")
@@ -507,7 +525,7 @@ class Page(BasePage):
         actions.menuline(caption="Remove track", action=f"this.SET('ui.removeTrack', '{track_id}')")
         lane = row.div(class_="lane")
         svg = lane.svg(viewBox=f"0 0 {beats * LANE_BEAT} {LANE_HEIGHT}", preserveAspectRatio="none",
-                       class_="lane-plot", role="img", aria_label=f"Notes of {track.get_item('name')}")
+                       class_="lane-plot", role="img", aria_label=f"Notes of {track.get_item('preset')}")
         for beat in range(beats + 1):
             # Long songs draw only the bar lines: a line for every beat would hide the notes.
             if beat % meter == 0 or beats <= 64:

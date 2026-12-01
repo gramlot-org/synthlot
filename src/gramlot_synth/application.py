@@ -197,21 +197,21 @@ class SynthApplication(Application):
         return {"bars": bars, "quantize": quantize, "metronome": metronome}
 
     @route(channel_channels="mcp")
-    async def add_track(self, sound: str = "Init saw", name: str | None = None, page: str | None = None) -> dict:
+    async def add_track(self, sound: str = "Init saw", page: str | None = None) -> dict:
         """Add an empty recorder track with a sound of the library (see list_sounds), and return its ID.
         Each track has its own copy of the sound, for example a piano track and a strings track."""
-        return {"id": await self.run(lambda: self.room(page).add_track(sound, name=name))}
+        return {"id": await self.run(lambda: self.room(page).add_track(sound))}
 
     @route(channel_channels="mcp")
     async def set_track(self, track: str, events: list[dict[str, Any]], sound: str | None = None,
-                        name: str | None = None, muted: bool | None = None, page: str | None = None) -> dict:
+                        muted: bool | None = None, page: str | None = None) -> dict:
         """Replace the notes of a recorder track. Each event: {"at": start beat from 0, "length": beats,
         "notes": ["C3", "E3", "G3"], "velocity": 1-127}; the notes of one event sound together.
         A beat is a quarter note; the loop has bars x meter beats (see list_tracks and set_transport).
         Example, C then F in 4/4 with a 2-bar loop:
         events=[{"at": 0, "length": 4, "notes": ["C3","E3","G3"]}, {"at": 4, "length": 4, "notes": ["F3","A3","C4"]}].
         Call play to hear it."""
-        await self.run(lambda: self.room(page).set_track(track, events, sound=sound, name=name, muted=muted))
+        await self.run(lambda: self.room(page).set_track(track, events, sound=sound, muted=muted))
         return {"track": track, "events": len(events)}
 
     @route(channel_channels="mcp")

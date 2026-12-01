@@ -2,7 +2,8 @@
 
 import pytest
 
-from gramlot_synth.room import Room, midi_number, note_name
+from gramlot_synth.room import LAYER_KNOBS, SOUND_KNOBS, Room, midi_number, note_name
+from gramlot_synth.sounds import GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, WAVEFORMS
 
 
 @pytest.fixture
@@ -165,10 +166,8 @@ def test_transport(room):
 
 def test_tracks(room):
     assert room.add_track() == "t1"
-    assert room.add_track("Electric piano", name="Chords") == "t2"
+    assert room.add_track("Electric piano") == "t2"
     assert room.add_track("Sub bass") == "t3"
-    # Without a name the page shows the sound.
-    assert room.data.get_item("recorder.tracks.t3.name") == ""
     room.set_track("t2", [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
                           {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
     events = room.data.get_item("recorder.tracks.t2.events")
@@ -240,8 +239,9 @@ def test_import_tracks(room):
     assert room.import_tracks(song) == {"tracks": 2, "notes": 3, "skipped": 2, "bars": 3}
     assert (room.data.get_item("transport.bpm"), room.data.get_item("transport.meter")) == (225, 6)
     summary = room.tracks()
-    assert [(track["name"], track["sound"], track["events"]) for track in summary["tracks"]] == [
-        ("Bass", "Sub bass", 2), ("", "Choir", 1)]
+    # Program 33 is Electric Bass (finger), program 53 is Voice Oohs.
+    assert [(track["sound"], track["events"]) for track in summary["tracks"]] == [
+        ("Electric Bass (finger)", 2), ("Voice Oohs", 1)]
 
 
 def test_new_song(room):
@@ -252,3 +252,20 @@ def test_new_song(room):
     assert (summary["title"], summary["bars"], summary["tracks"]) == ("Blues in E", 2, [])
     with pytest.raises(ValueError, match="name"):
         room.new_song(" ")
+
+
+def test_general_midi_library(room):
+    """128 programs in 16 families of 8, each a sound of the library with every knob in its range."""
+    assert len(GENERAL_MIDI_PROGRAMS) == 128 and [len(family) for family in GENERAL_MIDI.values()] == [8] * 16
+    assert GENERAL_MIDI_PROGRAMS[0] == "Acoustic Grand Piano" and GENERAL_MIDI_PROGRAMS[127] == "Gunshot"
+    for name in GENERAL_MIDI_PROGRAMS:
+        synth = room.data.get_item(f"sounds.{room.sound_label(name)}")
+        for knob, (low, high) in SOUND_KNOBS.items():
+            assert low <= synth.get_item(knob) <= high, (name, knob)
+        for layer in synth.get_item("layers").values():
+            assert layer.get_item("waveform") in WAVEFORMS, name
+            for knob, (low, high) in LAYER_KNOBS.items():
+                assert low <= layer.get_item(knob) <= high, (name, knob)
+    library = room.data.get_item("library")
+    assert [node.attr["caption"] for node in library.get_nodes()] == ["General MIDI", "Synth", "My sounds"]
+    assert library.get_item("gm.c0").get_nodes()[0].attr["caption"] == "Acoustic Grand Piano"

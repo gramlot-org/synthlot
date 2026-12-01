@@ -21,32 +21,40 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 
 - The first click or key on the page starts audio: a browser starts audio only after a user gesture.
   An MCP client can play only after that first click.
-- Click a panel to give it the computer keys. A keyboard icon beside its name marks it.
+- Click a panel to give it the computer keys. An orange border marks it.
   `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
 - Hold Shift to keep notes. Release Shift to release them.
 - Press Z or X to move the instrument one octave down or up.
-- The note icon on a panel opens the sound library as a menu: one submenu for each category,
-  then My sounds.
+- The sound name in the display of a panel opens the sound library as a menu:
+  - General MIDI: the 128 General MIDI programs in their 16 families. The oscillators only
+    approximate acoustic instruments and sound effects;
+  - Synth: the synthesizer sounds of the app, by category;
+  - My sounds: the sounds you saved.
 - The sliders icon opens the Design palette. Its toolbar opens a sound, names and saves the sound
   and adds an oscillator. An instrument has from 1 to 8 oscillators; the × icon removes one.
   A wider palette shows more oscillators in a row.
+- The Envelope module sets attack, decay, sustain and release. After the attack, the level falls in
+  about `decay` ms to `sustain` percent of the peak.
 - Each instrument has its own volume and balance in its Output module.
-- The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
-- The song has a name, in the bar at the top. The Recorder is the first section of the page; its arrow
-  folds the tracks and its height follows them. Its toolbar has five groups:
-  - Song: new song (asks a name) and import of a MIDI file;
-  - Transport: play, stop, record on the selected track, tempo (BPM), beats of a bar, bar and beat;
+- "+ Add instrument" under the panels adds an instrument. The bin icon on a panel removes it.
+- The Recorder is a drawer at the bottom of the page, closed at the start: its handle opens it and its
+  edge sets its height. Its toolbar has five groups:
+  - Song: the song name, new song (asks a name) and import of a MIDI file;
+  - Transport: Play / Pause, Stop, Record on the selected track, tempo (BPM), beats of a bar, bar and
+    beat. Pause keeps the position; Stop goes back to bar 1. Without tracks, Play and Stop are off;
+    without a selected track, Record is off;
   - Loop: bars, metronome, quantize of the recording;
   - View: zoom of the lanes;
   - Tracks: add a track with a sound of the library.
-- Every track has its own sound; a click on the sound opens the sound library. A click on a track
+- Every track has its own sound, which names the track; a click on the sound opens the sound library.
+  A click on a track
   selects it (orange outline): the instrument with the focus takes its sound and plays it. A change of
   its knobs goes back to the track when you select another track. M mutes a track; ⋯ clears its notes
   or removes it.
 - To record: select a track, press Record. One bar of metronome counts in, then the loop starts. The
   notes you play go into the selected track; every turn adds the new notes to the old ones.
-- The import reads a MIDI file from your computer. Each part becomes a track with a sound chosen from its
-  General MIDI program; tempo, meter, loop length and song name follow the file. The drum channel is
+- The import reads a MIDI file from your computer. Each part becomes a track with the General MIDI
+  sound of its program; tempo, meter, loop length and song name follow the file. The drum channel is
   left out: the recorder has no drums yet.
 - A long song scrolls sideways, the track headers stay on the left, and the lanes follow the playhead.
 - The Master block sets the output volume. Its three icons open scope palettes on the output

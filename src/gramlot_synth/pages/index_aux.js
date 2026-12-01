@@ -375,22 +375,36 @@ class Sequencer {
         return this.timer !== null;
     }
 
-    /** Starts a little after now: at beat 0, or `countIn` beats before it. */
-    start(bpm, countIn) {
+    /** Starts a little after now: at beat `from`, or `countIn` beats before beat 0.
+     * A count-in always starts at beat 0: it is for recording, and a recording starts at the loop start. */
+    start(bpm, countIn, from = 0) {
         this.bpm = bpm;
         this.anchorTime = this.mixer.context.currentTime + 0.1;
-        this.anchorBeat = -countIn;
-        this.scheduledUntil = -countIn;
+        this.anchorBeat = countIn ? -countIn : from;
+        this.scheduledUntil = this.anchorBeat;
         this.shownBeat = null;
         this.timer = setInterval(() => this.tick(), TICK_MS);
         this.tick();
     }
 
     stop() {
+        this.halt();
+        this.show(null, null);
+    }
+
+    /** Stops the music and keeps the bar, the beat and the playhead on the display.
+     * The answer is the beat of now inside the loop: Play starts again from it. */
+    pause() {
+        const {meter, bars} = this.read();
+        const beat = this.loopBeat(bars * meter) ?? 0;
+        this.halt();
+        return beat;
+    }
+
+    halt() {
         clearInterval(this.timer);
         this.timer = null;
         for (const instrument of this.mixer.instruments.values()) instrument.cancelScheduled();
-        this.show(null, null);
     }
 
     tempo(bpm) {
@@ -455,7 +469,7 @@ class Sequencer {
         if (beat !== this.shownBeat) {
             this.shownBeat = beat;
             const inLoop = modulo(beat, loop);
-            this.show(beat < 0 ? `${beat}` : `${Math.floor(inLoop / meter) + 1}.${inLoop % meter + 1}`, null);
+            this.show(beat < 0 ? `${beat}` : `${Math.floor(inLoop / meter) + 1} · ${inLoop % meter + 1}`, null);
         }
         const position = this.loopBeat(loop);
         this.show(undefined, position === null ? null : position / loop);
@@ -578,13 +592,35 @@ export class Logic {
                 (position, fraction) => this.showPosition(node, position, fraction));
         }
         if (kwargs.playing && !this.sequencer.running) {
-            this.sequencer.start(kwargs.bpm, node.GET('recorder.recording') ? node.GET('transport.meter') : 0);
-            this.record(node, {recording: node.GET('recorder.recording'), armed: node.GET('recorder.armed')});
+            const recording = node.GET('recorder.recording');
+            // After a pause the music goes on from the paused beat; a recording starts from the loop start.
+            this.sequencer.start(kwargs.bpm, recording ? node.GET('transport.meter') : 0,
+                                 recording ? 0 : this.resumeBeat ?? 0);
+            this.resumeBeat = null;
+            this.record(node, {recording, armed: node.GET('recorder.armed')});
         } else if (!kwargs.playing && this.sequencer.running) {
             this.endRecording();
-            this.sequencer.stop();
+            // Pause keeps the position; Stop and an MCP stop go back to the loop start.
+            if (this.pausing) this.resumeBeat = this.sequencer.pause();
+            else this.sequencer.stop();
             if (node.GET('recorder.recording')) node.SET('recorder.recording', false);
         } else this.sequencer.tempo(kwargs.bpm);
+        this.pausing = false;
+    }
+
+    /** The Play command: it starts the transport, or pauses it while it plays. */
+    playPause(node) {
+        if (node.GET('transport.playing')) {
+            this.pausing = true;
+            node.SET('transport.playing', false);
+        } else node.SET('transport.playing', true);
+    }
+
+    /** The Stop command: it stops the transport and forgets a paused position. */
+    stopTransport(node) {
+        this.resumeBeat = null;
+        if (node.GET('transport.playing')) node.SET('transport.playing', false);
+        else this.sequencer?.stop();
     }
 
     /** Rec on: records the armed track; when the transport is stopped it starts it, with a count-in.
