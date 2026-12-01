@@ -256,6 +256,9 @@ class Page(BasePage):
             choice.menuline(caption=name.capitalize(), checked=f"^assistant.model:={{}} === '{name}'",
                             action=f"this.SET('assistant.model', '{name}')")
         chat.toolbar.span("^assistant.model", class_="toolbar-label")
+        # The status line: what the assistant does while its turn runs. The thread writes the feedback.
+        chat.toolbar.span("^.conversation.feedback", class_="gramlot-chat-status chat-status", role="status",
+                          aria_live="polite")
 
     def number_field(self, parent, value, label, minimum, maximum):
         """A whole-number field with its label on the left, for a value with few steps."""

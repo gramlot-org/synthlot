@@ -147,6 +147,8 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 
 .chat-box { box-sizing: border-box; block-size: 100%; border: 1px solid var(--synth-accent); border-radius: 14px;
     overflow: hidden; background: var(--synth-body); }
 .model-menu { flex: none; }
+.chat-status { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    color: var(--synth-muted); font-size: .75rem; font-style: italic; }
 .text-menu { inline-size: auto; color: var(--synth-ink); font-size: .75rem; }
 .toolbar-label, .import-status { color: var(--synth-muted); font-size: .75rem; }
 .import-status:empty { display: none; }

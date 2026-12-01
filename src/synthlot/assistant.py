@@ -3,7 +3,9 @@
 
 A chat message starts a conversation turn on a background thread, so the page keeps playing while the
 model works. Each tool call goes through the MCP engine of the application on the server loop, inside
-a Kajenn operation, as a call of an MCP client does. The reply replaces the placeholder message.
+a Kajenn operation, as a call of an MCP client does. While the turn runs, one line of status shows what the
+assistant does: the first line of the text the model writes before its tool calls, or a phrase for the tool.
+The reply replaces the placeholder message and the status line clears.
 """
 
 import json
@@ -13,7 +15,31 @@ import anthropic
 from kajenn.mcp import McpEngine
 
 MODELS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5"}
-PLACEHOLDER = "Thinking…"
+PLACEHOLDER = "…"
+THINKING = "Thinking…"
+# The status phrase of a tool, when the model writes no text before its tool calls.
+PHASES = {
+    "list_tracks": "Reading the song…",
+    "list_sounds": "Reading the sounds…",
+    "list_instruments": "Reading the instruments…",
+    "new_song": "Starting a new song…",
+    "set_transport": "Setting the tempo…",
+    "set_recorder": "Setting the loop…",
+    "add_track": "Adding a track…",
+    "set_track": "Writing a track…",
+    "clear_track": "Clearing a track…",
+    "remove_track": "Removing a track…",
+    "add_instrument": "Adding an instrument…",
+    "remove_instrument": "Removing an instrument…",
+    "select_sound": "Choosing a sound…",
+    "add_oscillator": "Designing the sound…",
+    "remove_oscillator": "Designing the sound…",
+    "set_knobs": "Setting the knobs…",
+    "set_master": "Setting the volume…",
+    "play_notes": "Playing notes…",
+    "play": "Starting playback…",
+    "stop": "Stopping…",
+}
 MAX_TURNS = 16
 SYSTEM = """You play a synthesizer page through tools, like a musician at the instrument and a producer.
 The page has synthesizer instruments and a multitrack recorder that loops. Each track has its own sound
@@ -47,13 +73,13 @@ class Assistant:
 
     def turn(self, text, model):
         """Ask the model, run the tools it calls, and write the reply into the placeholder message."""
-        progress = []
         try:
             self.history.append({"role": "user", "content": text})
             client = anthropic.Anthropic()
             tools = self.tools()
             reply = ""
             for _ in range(MAX_TURNS):
+                self.status(THINKING)
                 # A policy decline is retried on the default fallback model of the server, where one exists.
                 response = client.beta.messages.create(
                     model=MODELS.get(model, MODELS["haiku"]), max_tokens=16000, system=SYSTEM, tools=tools,
@@ -68,13 +94,12 @@ class Assistant:
                     break
                 results = []
                 for call in calls:
+                    self.status(phase(reply, call.name))
                     outcome = self.call_tool(call.name, call.input)
-                    progress.append(f"{'✗' if outcome['isError'] else '→'} {call.name}")
-                    self.write(" · ".join(progress) + "\n\n" + PLACEHOLDER)
                     results.append({"type": "tool_result", "tool_use_id": call.id, "content": outcome["text"],
                                     "is_error": outcome["isError"]})
                 self.history.append({"role": "user", "content": results})
-            self.write((" · ".join(progress) + "\n\n" if progress else "") + (reply or "Done."))
+            self.write(reply or "Done.")
         except anthropic.AuthenticationError:
             self.write("No API key: start the server with ANTHROPIC_API_KEY set.")
         except anthropic.APIError as error:
@@ -85,6 +110,7 @@ class Assistant:
             else:
                 self.write(f"The turn failed: {error}")
         finally:
+            self.status("")
             self.busy = False
 
     def tools(self):
@@ -112,13 +138,22 @@ class Assistant:
         def replace():
             messages = self.store.conversation_messages("main")
             for node in reversed(list(messages.get_nodes())):
-                if node.attr.get("role") == "assistant" and isinstance(node.value, str) \
-                        and node.value.endswith(PLACEHOLDER):
+                if node.attr.get("role") == "assistant" and node.value == PLACEHOLDER:
                     messages.set_item(node.label, text, _attributes=dict(node.attr))
                     return
 
         self.loop(self.application.run(replace))
 
+    def status(self, text):
+        """Write the status line of the chat, inside a Kajenn operation. An empty text clears it."""
+        self.loop(self.application.run(lambda: self.store.data.set_item("chats.main.feedback", text)))
+
     def loop(self, coroutine):
         """Run a coroutine on the server loop from this thread and wait for its result."""
         return self.application.server.run_on_loop(coroutine)
+
+
+def phase(reply, tool):
+    """The status line for a tool call: the first line of the text of the model, or the phrase of the tool."""
+    line = reply.strip().splitlines()[0] if reply.strip() else ""
+    return line or PHASES[tool]

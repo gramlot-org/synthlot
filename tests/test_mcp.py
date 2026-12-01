@@ -7,6 +7,7 @@ import httpx
 import pytest
 from kajenn import AsgiServer
 
+from synthlot.assistant import PHASES, phase
 from synthlot.site import Site
 
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
@@ -171,7 +172,15 @@ async def test_assistant_tools(mcp):
     names = {tool["name"] for tool in tools}
     assert "add_track" in names and "list_pages" not in names
     assert all("page" not in tool["input_schema"].get("properties", {}) for tool in tools)
+    # Every tool of the assistant has a status phrase.
+    assert names <= set(PHASES)
     outcome = await asyncio.to_thread(assistant.call_tool, "add_track", {"sound": "Drawbar Organ"})
     assert outcome["isError"] is False
     tracks = (await mcp.call("list_tracks", page=page))["structuredContent"]["tracks"]
     assert [track["sound"] for track in tracks] == ["Drawbar Organ"]
+
+
+def test_phase():
+    """The status line is the first line of the text of the model, else the phrase of the tool."""
+    assert phase("Writing the bass line\nthen the chords", "set_track") == "Writing the bass line"
+    assert phase("  ", "set_track") == "Writing a track…"
