@@ -5,3 +5,6 @@ __pycache__/
 dist/
 temp/
 .DS_Store
+
+# Sample sets built by `gramlot-synth samples build`: data, not source.
+/samples/

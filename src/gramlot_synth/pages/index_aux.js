@@ -123,6 +123,57 @@ function values(list) {
     return Array.isArray(list) ? list : (list?.getNodes() ?? []).map(node => node.value);
 }
 
+/** The sample sets of the sampler, served by the app at `../samples/<set>/`. A preset loads once, with
+ * every sample it plays, and then stays in memory: `preset` answers it when it is ready, null before. */
+class SampleLibrary {
+    constructor(context) {
+        this.context = context;
+        this.base = new URL('../samples/', location.href);
+        this.presets = new Map();
+        this.buffers = new Map();
+    }
+
+    /** The loaded preset `<bank>-<program>` of `set`, or null while it loads. The first call starts the load.
+     * A sound copied key by key can name its engine before its set and preset: then nothing loads yet. */
+    preset(set, preset) {
+        if (!set || !preset) return null;
+        const key = `${set}/${preset}`;
+        if (!this.presets.has(key)) {
+            const entry = {ready: false, zones: [], buffers: new Map()};
+            this.presets.set(key, entry);
+            this.load(set, preset, entry).catch(error => console.error(`Sample preset ${key}:`, error));
+        }
+        const entry = this.presets.get(key);
+        return entry.ready ? entry : null;
+    }
+
+    async load(set, preset, entry) {
+        const response = await fetch(new URL(`${set}/presets/${preset}.json`, this.base));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        entry.zones = (await response.json()).zones;
+        const ids = [...new Set(entry.zones.map(zone => zone.sample))];
+        const buffers = await Promise.all(ids.map(id => this.buffer(set, id)));
+        ids.forEach((id, index) => entry.buffers.set(id, buffers[index]));
+        entry.ready = true;
+    }
+
+    /** One decoded sample, shared by every preset that plays it. */
+    buffer(set, id) {
+        const key = `${set}/${id}`;
+        if (!this.buffers.has(key)) {
+            this.buffers.set(key, fetch(new URL(`${set}/samples/${id}.ogg`, this.base))
+                .then(response => response.arrayBuffer())
+                .then(data => this.context.decodeAudioData(data)));
+        }
+        return this.buffers.get(key);
+    }
+}
+
+/** The level of a sampled voice at full velocity: the samples are louder than the oscillators. */
+const SAMPLE_LEVEL = 0.6;
+/** The longest release of a sampled voice, in seconds. */
+const SAMPLE_RELEASE_MAX = 4;
+
 /** One instrument of the page: its voices → low-pass filter → volume → balance → master bus.
  * `apply` follows the Bag `instruments.<id>`: sound parameters and held notes. */
 class Instrument {
@@ -149,11 +200,14 @@ class Instrument {
     playScheduled(instrument, midi, intensity, when, seconds) {
         const synth = instrument.getItem('synth');
         const voice = this.startVoice(when, midi, intensity, synth);
-        const release = synth.getItem('release') / 1000;
+        if (!voice.oscillators.length) return;
+        const release = this.releaseOf(synth, voice);
         voice.start = when;
         // The release starts from the level of the note at its end: at scheduling time the gain is still 0.
+        // A sampled voice keeps its envelope in its zones: its voice gain stays at 1.
         const end = when + Math.max(seconds, 0.01);
-        voice.envelope.gain.setValueAtTime(this.envelopeAt(synth, intensity / 127 * 0.5, end - when), end);
+        const level = voice.sampled ? 1 : this.envelopeAt(synth, intensity / 127 * 0.5, end - when);
+        voice.envelope.gain.setValueAtTime(level, end);
         voice.envelope.gain.linearRampToValueAtTime(0, end + Math.max(0.005, release));
         for (const oscillator of voice.oscillators) oscillator.stop(end + Math.max(0.005, release) + 0.05);
         this.scheduled.add(voice);
@@ -183,13 +237,15 @@ class Instrument {
         this.panner.pan.value = (synth.getItem('balance') ?? 0) / 100;
         this.vibrato.frequency.value = synth.getItem('vibratoRate') ?? 5;
         this.vibratoDepth.gain.value = synth.getItem('vibratoDepth') ?? 0;
-        const release = synth.getItem('release') / 1000;
+        // A sampled sound starts to load its samples as soon as an instrument or a track has it.
+        if (synth.getItem('engine') === 'sampler') this.mixer.samples.preset(synth.getItem('sampleSet'), synth.getItem('samplePreset'));
+        const release = this.releaseOf(synth);
         const wanted = new Map();
         for (const entry of instrument.getItem('held')?.getNodes() ?? []) if (entry.value) wanted.set(Number(entry.label.slice(1)), entry.value);
         for (const [midi, voice] of this.voices) {
             if (wanted.has(midi)) continue;
             this.voices.delete(midi);
-            this.releaseVoice(voice, now, release);
+            this.releaseVoice(voice, now, this.releaseOf(synth, voice));
         }
         for (const [midi, intensity] of wanted) {
             const voice = this.voices.get(midi);
@@ -197,6 +253,12 @@ class Instrument {
             else if (voice.intensity !== intensity) this.changeIntensity(voice, now, intensity);
         }
         this.activeUntil = this.voices.size ? Infinity : now + release + 0.2;
+    }
+
+    /** The release in seconds: the knob of a synthesizer sound, the longest zone of a sampled voice. */
+    releaseOf(synth, voice) {
+        if (synth.getItem('engine') === 'sampler') return voice?.release ?? SAMPLE_RELEASE_MAX;
+        return synth.getItem('release') / 1000;
     }
 
     /** The envelope stages of `synth` in seconds, and the sustain as a fraction of the peak.
@@ -230,6 +292,7 @@ class Instrument {
     /** One note: the active layers mixed into one envelope. It rises to the intensity in the attack,
      * then falls to the sustain level in the decay. */
     startVoice(now, midi, intensity, synth) {
+        if (synth.getItem('engine') === 'sampler') return this.startSampledVoice(now, midi, intensity, synth);
         const context = this.mixer.context;
         const frequency = 440 * 2 ** ((midi - 69) / 12);
         this.mixer.noteStarted(frequency);
@@ -256,10 +319,59 @@ class Instrument {
         return {oscillators, envelope, intensity, synth};
     }
 
+    /** One note of a sampled sound: every zone of its preset that covers the note and the intensity,
+     * each with its own sample, tuning, loop, pan and DAHDS envelope, into one voice gain for the release.
+     * Before its samples are loaded, a note is silent. */
+    startSampledVoice(now, midi, intensity, synth) {
+        const context = this.mixer.context;
+        this.mixer.noteStarted(440 * 2 ** ((midi - 69) / 12));
+        const envelope = context.createGain();
+        envelope.gain.setValueAtTime(1, now);
+        envelope.connect(this.filter);
+        const preset = this.mixer.samples.preset(synth.getItem('sampleSet'), synth.getItem('samplePreset'));
+        const zones = (preset?.zones ?? []).filter(zone => zone.keys[0] <= midi && midi <= zone.keys[1]
+            && zone.velocities[0] <= intensity && intensity <= zone.velocities[1]);
+        let release = 0.05;
+        const sources = zones.map(zone => {
+            const source = context.createBufferSource();
+            source.buffer = preset.buffers.get(zone.sample);
+            source.playbackRate.value = 2 ** (((midi - zone.root) * zone.scale + zone.tune) / 1200);
+            if (zone.loop && zone.loopEnd > zone.loopStart) {
+                source.loop = true;
+                source.loopStart = zone.loopStart;
+                source.loopEnd = zone.loopEnd;
+            }
+            this.vibratoDepth.connect(source.detune);
+            const level = context.createGain();
+            const peak = zone.gain * (intensity / 127) ** 2 * SAMPLE_LEVEL;
+            const start = now + zone.delay;
+            const top = start + Math.max(0.002, zone.attack);
+            level.gain.setValueAtTime(0, now);
+            level.gain.setValueAtTime(0, start);
+            level.gain.linearRampToValueAtTime(peak, top);
+            level.gain.setTargetAtTime(peak * zone.sustain, top + zone.hold, Math.max(0.001, zone.decay / 5));
+            const panner = context.createStereoPanner();
+            panner.pan.value = zone.pan;
+            source.connect(level).connect(panner).connect(envelope);
+            source.start(now);
+            release = Math.max(release, Math.min(SAMPLE_RELEASE_MAX, zone.release));
+            return source;
+        });
+        return {oscillators: sources, envelope, intensity, synth, sampled: true, firstIntensity: intensity, release};
+    }
+
     /** Moves a sounding voice to a new intensity in about 15 ms, so fast changes stay free of clicks.
      * With a decay, the level scales by the intensity ratio and the decay goes on from there. */
     changeIntensity(voice, now, intensity) {
         const gain = voice.envelope.gain;
+        if (voice.sampled) {
+            // The zones keep their envelope: the voice gain scales by the intensity ratio.
+            gain.cancelScheduledValues(now);
+            gain.setValueAtTime(gain.value, now);
+            gain.setTargetAtTime(intensity / voice.firstIntensity, now, 0.015);
+            voice.intensity = intensity;
+            return;
+        }
         const peak = intensity / 127 * 0.5;
         const {sustain} = this.envelopeStages(voice.synth);
         const current = gain.value;
@@ -305,6 +417,7 @@ class Mixer {
         this.analyser.minDecibels = MINIMUM_DB;
         this.bus.connect(compressor).connect(this.analyser).connect(this.context.destination);
         this.instruments = new Map();
+        this.samples = new SampleLibrary(this.context);
         this.scopeFrequency = 0;
         this.scopePeak = 0;
     }

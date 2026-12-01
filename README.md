@@ -17,6 +17,24 @@ uv venv && uv pip install -e .
 Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other options go to
 `kajenn serve`, for example `--port 9000` or `--reload`.
 
+### Sampled sounds
+
+The sampler plays the recorded samples of a SoundFont. To install the MuseScore General samples
+(MIT license, about 40 MB):
+
+1. Download `MuseScore_General.sf3` and `MuseScore_General_License.md` from
+   <https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/>.
+2. In the deployment directory, run:
+
+   ```sh
+   .venv/bin/gramlot-synth samples build MuseScore_General.sf3 MuseScore_General_License.md
+   ```
+
+The command writes `samples/musescore`: an index, one file for each preset and one Ogg file for each
+sample. The `samples:` storage mount of the site reads that folder, and the app serves it at
+`/synth/samples/`. A deployment can declare `samples:` as an s3 mount instead. Without the folder,
+the library has no Sampled section.
+
 ## Play
 
 - The first click or key on the page starts audio: a browser starts audio only after a user gesture.
@@ -28,6 +46,9 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - The sound name in the display of a panel opens the sound library as a menu:
   - General MIDI: the 128 General MIDI programs in their 16 families. The oscillators only
     approximate acoustic instruments and sound effects;
+  - Sampled: the General MIDI programs of the installed sample set, with recorded samples. A
+    sampled sound has no Envelope module and no oscillators: its samples bring their own envelope.
+    Its samples load the first time an instrument or a track uses it;
   - Synth: the synthesizer sounds that General MIDI has no program for, such as Init saw, Sub bass
     and Supersaw;
   - My sounds: the sounds you saved.
@@ -55,7 +76,7 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - To record: select a track, press Record. One bar of metronome counts in, then the loop starts. The
   notes you play go into the selected track; every turn adds the new notes to the old ones.
 - The import reads a MIDI file from your computer. Each part becomes a track with the General MIDI
-  sound of its program; tempo, meter, loop length and song name follow the file. The drum channel is
+  sound of its program, sampled when the sample set is installed; tempo, meter, loop length and song name follow the file. The drum channel is
   left out: the recorder has no drums yet.
 - A long song scrolls sideways, the track headers stay on the left, and the lanes follow the playhead.
 - The Master block sets the output volume. Its three icons open scope palettes on the output

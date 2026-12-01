@@ -21,7 +21,7 @@ def sound(attack, release, cutoff, resonance, volume, layers, vibrato=(5, 0), de
     With `sustain` 100 the level stays at the peak and `decay` has no effect.
     """
     rate, depth = vibrato
-    result = Bag(dict(attack=attack, decay=decay, sustain=sustain, release=release, cutoff=cutoff,
+    result = Bag(dict(engine="synth", attack=attack, decay=decay, sustain=sustain, release=release, cutoff=cutoff,
                       resonance=resonance, volume=volume, balance=0, vibratoRate=rate, vibratoDepth=depth))
     oscillators = Bag()
     for index, (waveform, octave, detune, level) in enumerate(layers, start=1):
@@ -47,6 +47,16 @@ FACTORY = {
     "Metal hit": lambda: sound(0, 1200, 6000, 12, 55,
                                [("square", 0, 0, 60), ("square", 1, 37, 50), ("sawtooth", 2, -23, 40)]),
 }
+
+
+def sampled_sound(sample_set, preset):
+    """One sound of the sampler: the preset `<bank>-<program>` of the sample set `sample_set`.
+
+    The samples bring their own envelope: a sampled sound has no envelope knobs and no oscillators.
+    The filter starts open; volume, balance and vibrato work as on a synthesizer sound.
+    """
+    return Bag(dict(engine="sampler", sampleSet=sample_set, samplePreset=preset, cutoff=12000, resonance=0.7,
+                    volume=80, balance=0, vibratoRate=5, vibratoDepth=0, layers=Bag()))
 
 
 def gm(name, attack, decay, sustain, release, cutoff, resonance, volume, layers, vibrato=(5, 0)):

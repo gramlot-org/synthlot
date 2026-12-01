@@ -60,6 +60,8 @@ WAVEFORMS = [
 
 # The SVG paths of the icons, on a 24x24 grid.
 # The commands of an instrument panel after its sound menu: name, caption and icon path.
+# The sample set of the sampler, built by `gramlot-synth samples build`.
+SAMPLE_SET = "musescore"
 PANEL_COMMANDS = [
     ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
     ("remove", "Remove instrument", "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6"),
@@ -93,6 +95,7 @@ class PageStore(Room, ChatPageStore, BasePageStore):
         super().main(root)
         self.data.set_item("assistant", Bag(dict(model="haiku")))
         self.assistant = Assistant(self, self.application)
+        self.add_sampled_sounds(SAMPLE_SET, self.application.sample_presets(SAMPLE_SET))
         self.add_instrument()
         self.application.register_room(self.page_id, self)
 
@@ -309,8 +312,11 @@ class Page(BasePage):
         # Six columns: the sound name takes two, so a long name does not reach the Note column.
         self.display(header.formlet(columns=6, class_="display"), instrument_id)
         commands = self.icon_bar(header.div(class_="panel-commands"), "Instrument commands", count=2)
+        # A sampled sound has no oscillators to design.
+        sampled = f"^instruments.{instrument_id}.synth.engine:={{}} === 'sampler'"
         for name, caption, path in PANEL_COMMANDS:
-            commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
+            options = dict(disabled=sampled) if name == "designer" else {}
+            commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)", **options)
         # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
         header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
@@ -344,6 +350,11 @@ class Page(BasePage):
         families = menu.menuline(caption="General MIDI").menu()
         for family in library.get_item("gm").get_nodes():
             self.sound_entries(families.menuline(caption=family.attr["caption"]).menu(), family.value, action)
+        sampled = library.get_item("sampled")
+        if len(sampled):
+            families = menu.menuline(caption="Sampled").menu()
+            for family in sampled.get_nodes():
+                self.sound_entries(families.menuline(caption=family.attr["caption"]).menu(), family.value, action)
         self.sound_entries(menu.menuline(caption="Synth").menu(), library.get_item("factory"), action)
         menu.menuline("-")
         saved = library.get_item("saved")
@@ -354,7 +365,7 @@ class Page(BasePage):
 
     def sound_entries(self, menu, sounds, action):
         for node in sounds.get_nodes():
-            menu.menuline(caption=node.attr["caption"], action=action(node.attr["caption"]))
+            menu.menuline(caption=node.attr["caption"], action=action(node.attr["name"]))
 
     def sound_designer(self, pane, instrument_id):
         """The Design palette: a toolbar with Open, Name, Save and Add oscillator, then the oscillators.
@@ -559,7 +570,8 @@ class Page(BasePage):
         self.knob(keys, ".transpose", "Octave", -2, 2, 1)
         synth = panel.div(datapath=".synth", class_="modules")
         # Four knobs on one row, closer together, so the Envelope is as high as the other modules.
-        envelope = self.module(synth, "Envelope", columns=4)
+        # A sampled sound brings the envelope of its samples: the module hides.
+        envelope = self.module(synth, "Envelope", columns=4, hidden="^.engine:={} === 'sampler'")
         self.knob(envelope, ".attack", "Attack ms", 0, 2000, 10)
         self.knob(envelope, ".decay", "Decay ms", 0, 5000, 10)
         self.knob(envelope, ".sustain", "Sustain %", 0, 100, 1)
@@ -579,9 +591,9 @@ class Page(BasePage):
         knobs.knob(value=f"^{path}", min=minimum, max=maximum, step=step, lbl=label, lbl_position="BC",
                    showValue=True, live=True, **options)
 
-    def module(self, parent, title, columns=2):
+    def module(self, parent, title, columns=2, **attributes):
         """A titled panel section with a formlet of knobs on `columns` columns."""
-        section = parent.section(class_="module")
+        section = parent.section(class_="module", **attributes)
         section.h2(title)
         return section.formlet(columns=columns, class_="knobs")
 

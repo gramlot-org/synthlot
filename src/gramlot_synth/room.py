@@ -12,7 +12,8 @@ from itertools import count
 from genro_bag import Bag
 from gramlot import PageStore
 
-from .sounds import DEFAULT_SOUND, FACTORY, GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, MAX_LAYERS, WAVEFORMS
+from .sounds import (DEFAULT_SOUND, FACTORY, GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, MAX_LAYERS, WAVEFORMS,
+                     sampled_sound)
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 NOTE_PATTERN = re.compile(r"([A-Ga-g])([#b]?)(-?\d)")
@@ -31,6 +32,8 @@ SOUND_KNOBS = {
     "vibratoRate": (0.5, 12),
     "vibratoDepth": (0, 100),
 }
+# The knobs of a sampled sound: its samples bring their own envelope.
+SAMPLER_KNOBS = ("cutoff", "resonance", "volume", "balance", "vibratoRate", "vibratoDepth")
 # The knobs of one oscillator layer under `synth.layers.<layer>`.
 LAYER_KNOBS = {"octave": (-2, 2), "detune": (-50, 50), "level": (0, 100)}
 # The knobs of the keyboard, directly under the instrument.
@@ -82,6 +85,8 @@ class Room(PageStore):
 
     def main(self, root):
         super().main(root)
+        # The sampled sound of each General MIDI program, when a sample set is installed.
+        self.sampled_programs = {}
         self.data.set_item("instruments", Bag())
         self.data.set_item("master", Bag(dict(volume=80)))
         self.data.set_item("transport", Bag(dict(bpm=120, meter=4, playing=False)))
@@ -91,6 +96,8 @@ class Room(PageStore):
         self.data.set_item("sounds", Bag())
         library = Bag()
         library.set_item("gm", Bag(), caption="General MIDI", section=True)
+        # The sampler sounds: `add_sampled_sounds` fills it when a sample set is installed.
+        library.set_item("sampled", Bag(), caption="Sampled", section=True)
         library.set_item("factory", Bag(), caption="Synth", section=True)
         library.set_item("saved", Bag(), caption="My sounds", section=True)
         self.data.set_item("library", library)
@@ -103,16 +110,39 @@ class Room(PageStore):
         for name, build in FACTORY.items():
             self.add_sound(library.get_item("factory"), name, build())
 
-    def add_sound(self, branch, name, synth):
-        """Store `synth` under `sounds` and add its entry to the library `branch`."""
+    def add_sampled_sounds(self, sample_set, presets):
+        """Add the General MIDI presets (bank 0) of a sample set to the Sampled section, by family.
+        `presets` are the entries of its `index.json`. A preset name that is already a sound gets
+        " (sampled)". The MIDI import then plays each program with its sampled sound."""
+        families = list(GENERAL_MIDI)
+        sampled = self.data.get_item("library.sampled")
+        with self.lock:
+            for preset in sorted(presets, key=lambda item: item["program"]):
+                if preset["bank"] != 0:
+                    continue
+                family = preset["program"] // 8
+                if sampled.get_node(f"c{family}") is None:
+                    sampled.set_item(f"c{family}", Bag(), caption=families[family])
+                name = preset["name"]
+                if name in self.sound_names():
+                    name = f"{name} (sampled)"
+                # The menu shows the preset name; the sound name stays unique for the MCP tools.
+                self.add_sound(sampled.get_item(f"c{family}"), name, sampled_sound(sample_set, preset["key"]),
+                               caption=preset["name"])
+                self.sampled_programs[preset["program"]] = name
+
+    def add_sound(self, branch, name, synth, caption=None):
+        """Store `synth` under `sounds` and add its entry to the library `branch`. The menu shows
+        `caption`, or the name when there is no caption."""
         label = f"s{len(self.data.get_item('sounds'))}"
         self.data.set_item(f"sounds.{label}", synth, name=name)
-        branch.set_item(label, None, caption=name, sound=label)
+        branch.set_item(label, None, caption=caption or name, name=name, sound=label)
         return label
 
-    def sound_names(self):
-        """The names of every sound in the library, factory sounds first."""
-        return [node.attr["name"] for node in self.data.get_item("sounds").get_nodes()]
+    def sound_names(self, engine=None):
+        """The names of the sounds in the library, factory sounds first; with `engine`, of that engine only."""
+        return [node.attr["name"] for node in self.data.get_item("sounds").get_nodes()
+                if engine is None or node.value.get_item("engine") == engine]
 
     def sound_label(self, name):
         """The label under `sounds` of the sound called `name`; the last saved one wins."""
@@ -170,6 +200,10 @@ class Room(PageStore):
         """The oscillator layers of one instrument."""
         return self.instrument(instrument_id).get_item("synth.layers")
 
+    def sampled(self, instrument_id):
+        """Whether the sound of one instrument is a sampled sound."""
+        return self.instrument(instrument_id).get_item("synth.engine") == "sampler"
+
     def add_oscillator(self, instrument_id, waveform="sine", octave=0, detune=0, level=70):
         """Add one oscillator layer to an instrument and return its label. Its number follows the highest one."""
         if waveform not in WAVEFORMS:
@@ -178,6 +212,8 @@ class Room(PageStore):
         checked("detune", detune, LAYER_KNOBS["detune"])
         checked("level", level, LAYER_KNOBS["level"])
         with self.lock:
+            if self.sampled(instrument_id):
+                raise ValueError("A sampled sound has no oscillators: choose a synthesizer sound first")
             layers = self.layers(instrument_id)
             if len(layers) >= MAX_LAYERS:
                 raise ValueError(f"An instrument has at most {MAX_LAYERS} oscillators")
@@ -203,9 +239,10 @@ class Room(PageStore):
         """
         writes = []
         known = list(self.layers(instrument_id).keys())
+        allowed = SAMPLER_KNOBS if self.sampled(instrument_id) else SOUND_KNOBS
         for name, value in (sound or {}).items():
-            if name not in SOUND_KNOBS:
-                raise ValueError(f"Unknown sound knob {name!r}. Known: {', '.join(SOUND_KNOBS)}")
+            if name not in allowed:
+                raise ValueError(f"Unknown sound knob {name!r} for this sound. Known: {', '.join(allowed)}")
             writes.append((f"synth.{name}", checked(name, value, SOUND_KNOBS[name])))
         for layer, values in (layers or {}).items():
             if layer not in known:
@@ -453,8 +490,8 @@ class Room(PageStore):
                     skipped += 1
                     continue
                 program = int(part["program"])
-                # The General MIDI program of the part names its sound in the library.
-                track_id = self.add_track(GENERAL_MIDI_PROGRAMS[program])
+                # The General MIDI program of the part names its sound: sampled when a sample set has it.
+                track_id = self.add_track(self.sampled_programs.get(program, GENERAL_MIDI_PROGRAMS[program]))
                 rows = Bag()
                 for index, (at, length, midi, velocity) in enumerate(part["notes"][:MAX_EVENTS], start=1):
                     if 0 <= at < beats:

@@ -267,5 +267,35 @@ def test_general_midi_library(room):
             for knob, (low, high) in LAYER_KNOBS.items():
                 assert low <= layer.get_item(knob) <= high, (name, knob)
     library = room.data.get_item("library")
-    assert [node.attr["caption"] for node in library.get_nodes()] == ["General MIDI", "Synth", "My sounds"]
+    assert [node.attr["caption"] for node in library.get_nodes()] == ["General MIDI", "Sampled", "Synth", "My sounds"]
     assert library.get_item("gm.c0").get_nodes()[0].attr["caption"] == "Acoustic Grand Piano"
+
+
+def test_sampled_sounds(room):
+    """The General MIDI presets of a sample set become sampled sounds; drum kits stay out for now."""
+    room.add_sampled_sounds("set", [
+        {"key": "0-0", "name": "Grand Piano", "bank": 0, "program": 0},
+        {"key": "0-73", "name": "Flute", "bank": 0, "program": 73},
+        {"key": "128-0", "name": "Standard", "bank": 128, "program": 0}])
+    sampled = room.data.get_item("library.sampled")
+    assert [node.attr["caption"] for node in sampled.get_nodes()] == ["Piano", "Pipe"]
+    # "Flute" is already the General MIDI synthesizer sound: the menu shows "Flute", the name is unique.
+    entry = room.data.get_item("library.sampled.c9").get_nodes()[0]
+    assert (entry.attr["caption"], entry.attr["name"]) == ("Flute", "Flute (sampled)")
+    assert room.sound_names(engine="sampler") == ["Grand Piano", "Flute (sampled)"]
+    room.add_instrument(sound="Grand Piano")
+    synth = room.data.get_item("instruments.i1.synth")
+    assert (synth.get_item("engine"), synth.get_item("sampleSet"), synth.get_item("samplePreset")) == (
+        "sampler", "set", "0-0")
+    room.set_knobs("i1", sound={"cutoff": 3000})
+    with pytest.raises(ValueError, match="attack"):
+        room.set_knobs("i1", sound={"attack": 10})
+    with pytest.raises(ValueError, match="no oscillators"):
+        room.add_oscillator("i1")
+    # A synthesizer sound brings back the engine, the envelope and the oscillators.
+    room.select_sound("i1", "Init saw")
+    assert room.data.get_item("instruments.i1.synth.engine") == "synth"
+    room.import_tracks({"bpm": 120, "meter": 4, "beats": 4, "parts": [
+        {"program": 0, "drums": False, "notes": [[0, 1, 60, 100]]},
+        {"program": 1, "drums": False, "notes": [[0, 1, 62, 100]]}]})
+    assert [track["sound"] for track in room.tracks()["tracks"]] == ["Grand Piano", "Bright Acoustic Piano"]

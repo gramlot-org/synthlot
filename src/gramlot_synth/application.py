@@ -6,17 +6,20 @@ An MCP tool writes one room; the page receives the change through its PageStore 
 """
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from genro_routes import route
 from gramlot_py_server.kajennspa import Application
-from kajenn.exceptions import HTTPBadRequest
+from kajenn.exceptions import HTTPBadRequest, HTTPNotFound
 
 from .room import midi_number
 
 PAGES = Path(__file__).parent / "pages"
+# The files of a sample set and their media types.
+SAMPLE_MEDIA_TYPES = {".json": "application/json", ".ogg": "audio/ogg", ".md": "text/markdown"}
 
 
 class SynthApplication(Application):
@@ -33,6 +36,23 @@ class SynthApplication(Application):
         dispatcher = super().add_pages(name, pages, **options)
         self.pages_dispatcher = dispatcher
         return dispatcher
+
+    @route()
+    def samples(self, *parts):
+        """A file of a sample set, read from the `samples:` storage mount: `samples/<set>/index.json`,
+        `samples/<set>/presets/<bank>-<program>.json` or `samples/<set>/samples/<id>.ogg`."""
+        path = "/".join(parts)
+        if not parts or any(part in ("", ".", "..") for part in parts) or Path(path).suffix not in SAMPLE_MEDIA_TYPES:
+            raise HTTPNotFound(f"Unknown sample file {path!r}")
+        node = self.server.storage.node(f"samples:{path}")
+        if not node.exists():
+            raise HTTPNotFound(f"Unknown sample file {path!r}")
+        return self.result_wrapper(node.read_bytes(), media_type=SAMPLE_MEDIA_TYPES[Path(path).suffix])
+
+    def sample_presets(self, sample_set):
+        """The presets of an installed sample set, from its `index.json`; none when it is not installed."""
+        node = self.server.storage.node(f"samples:{sample_set}/index.json")
+        return json.loads(node.read_text())["presets"] if node.exists() else []
 
     def register_room(self, page_id, room):
         """The PageStore of a page calls it when the page opens."""
@@ -82,8 +102,10 @@ class SynthApplication(Application):
 
     @route(channel_channels="mcp")
     async def list_sounds(self, page: str | None = None) -> dict:
-        """List the names of the sounds that select_sound and add_instrument accept."""
-        return await self.run(lambda: {"sounds": self.room(page).sound_names()})
+        """List the names of the sounds that select_sound, add_instrument and add_track accept.
+        `sampled` names the sounds that play recorded samples."""
+        return await self.run(lambda: {"sounds": self.room(page).sound_names(),
+                                       "sampled": self.room(page).sound_names(engine="sampler")})
 
     @route(channel_channels="mcp")
     async def add_instrument(self, name: str | None = None, sound: str = "Init saw", page: str | None = None) -> dict:
