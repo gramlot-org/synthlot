@@ -33,8 +33,16 @@ WAVEFORMS = [
 ]
 
 
-def wave_icon(path):
-    """An image asset URL with one waveform path; the toolbar paints it with icon_color."""
+# The commands of an instrument panel: name, caption and the SVG path of its icon, on a 24x24 grid.
+PANEL_COMMANDS = [
+    ("chooser", "Choose sound", "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
+    ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
+    ("remove", "Remove instrument", "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6"),
+]
+
+
+def icon(path):
+    """An image asset URL with one SVG path; a toolbar paints it with icon_color."""
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" fill="none" stroke="#000" '
            'stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>')
     return "data:image/svg+xml," + quote(svg, safe="-_.!~*'()")
@@ -146,10 +154,12 @@ class Page(BasePage):
         header = pane.header(class_="synth-header")
         header.h2("^.name")
         self.display(header.formlet(columns=5, class_="display"), ui)
-        commands = header.div(class_="panel-commands")
-        commands.button("Sound…").dataController(f"this.SET('{ui}.chooser', true)")
-        commands.button("Design…").dataController(f"this.SET('{ui}.designer', true)")
-        commands.button("Remove").dataRpc("remove_instrument", instrument=instrument_id)
+        commands = header.menu(presentation="bar", labelPosition="tooltip", icon_size=22, icon_color="#ff8a1f",
+                               aria_label="Instrument commands", class_="panel-commands")
+        for name, caption, path in PANEL_COMMANDS:
+            commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
+        # The Remove icon writes `ui.<id>.remove`; the change calls the endpoint.
+        header.dataRpc("remove_instrument", instrument=instrument_id, fired=f"^{ui}.remove", _if="fired")
         self.controls(pane.div(class_="panel"))
         self.keyboard(pane.div(class_="keybed"), instrument_id)
         self.sound_chooser(pane, instrument_id)
@@ -188,12 +198,12 @@ class Page(BasePage):
 
     def display(self, readouts, ui):
         """The current sound, the last note, its MIDI number, its intensity and the Hold state (Shift)."""
-        readouts.div("^.preset", lbl="Sound")
-        readouts.div("^.note", lbl="Note")
-        readouts.div("^.midi", lbl="MIDI")
-        readouts.div("^.intensity", lbl="Intensity")
+        readouts.div("^.preset", lbl="Sound", class_="readout")
+        readouts.div("^.note", lbl="Note", class_="readout")
+        readouts.div("^.midi", lbl="MIDI", class_="readout")
+        readouts.div("^.intensity", lbl="Intensity", class_="readout")
         readouts.dataFormula(f"{ui}.holdText", "hold ? 'ON' : '–'", hold="^.hold", _init=True)
-        readouts.div(f"^{ui}.holdText", lbl="Hold")
+        readouts.div(f"^{ui}.holdText", lbl="Hold", class_="readout")
 
     def controls(self, panel):
         """Keys, envelope, filter, vibrato and output. No knob has a default: the room writes every value."""
@@ -234,7 +244,7 @@ class Page(BasePage):
         for index, (value, caption, path) in enumerate(WAVEFORMS):
             if index:
                 waves.spacer(flex=1)
-            waves.menuline(caption=caption, icon=wave_icon(path), checked=f"^.waveform:={{}} === '{value}'",
+            waves.menuline(caption=caption, icon=icon(path), checked=f"^.waveform:={{}} === '{value}'",
                            action=f"this.SET('.waveform', '{value}')")
         knobs = section.formlet(columns=3, class_="knobs")
         self.knob(knobs, ".octave", "Octave", -2, 2, 1)

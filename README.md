@@ -24,10 +24,10 @@ Click **Enable audio** or a key: a browser starts audio only after a user gestur
 - Click a panel to give it the computer keys. `A W S E D F T G Y H U J K O L P ;` play C4 to E5.
 - Hold Shift to keep notes. Release Shift to release them.
 - Press Z or X to move the instrument one octave down or up.
-- **Sound…** on a panel opens the sound library of that instrument. A selection loads the sound.
-- **Design…** on a panel opens its three oscillators. Save the result under a name.
+- The note icon on a panel opens the sound library of that instrument. A selection loads the sound.
+- The sliders icon opens its three oscillators. Save the result under a name.
 - Each instrument has its own volume and balance in its Output module.
-- **Add instrument** adds a panel. **Remove** removes it.
+- **Add instrument** adds a panel. The bin icon removes it.
 - The **Master** panel sets the output volume. **Waveform**, **Harmonics** and **Lissajous** open
   scope palettes on the output of every instrument.
 - Each palette is a window that you can move, resize and close. You can play while it is open.

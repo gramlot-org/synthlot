@@ -94,10 +94,15 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .master { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); color: var(--synth-accent); }
 .master h2 { margin: 0; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); }
-.panels { display: grid; gap: 1rem; max-inline-size: 72rem; margin-inline: auto; }
+.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 72rem; margin-inline: auto; }
+/* The panel keeps the width of the column: a long sound name never widens it. */
+.panels .synth { inline-size: 100%; box-sizing: border-box; min-inline-size: 0; }
+.synth-header { flex-wrap: nowrap; }
+.synth-header .display { flex: 1 1 0; min-inline-size: 0; }
+.readout { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
 .synth:focus { outline: none; }
 .synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
-.panel-commands { display: flex; gap: .4rem; flex: none; }
+.panel-commands { flex: none; inline-size: auto; color: var(--synth-ink); }
 /* Palettes: the Sound and Design windows of each instrument and the scopes of the Master panel. */
 .palette { --gramlot-surface: #1e1e20; color: var(--synth-ink); }
 .palette-body { padding: .6rem; overflow: auto; display: grid; gap: .5rem; align-content: start; background: #1e1e20; }
