@@ -34,4 +34,7 @@ class Site(DefaultConfiguration):
                        access_key=EnvResolver("GRAMLOT_SYNTH_SAMPLES_ACCESS_KEY"),
                        secret_key=EnvResolver("GRAMLOT_SYNTH_SAMPLES_SECRET_KEY"))
         else:
-            section.local(name="samples", base_path=str(Path.cwd() / SAMPLES_FOLDER))
+            # genro-storage refuses a local mount on a missing folder: an empty folder is "no sample set".
+            folder = Path.cwd() / SAMPLES_FOLDER
+            folder.mkdir(exist_ok=True)
+            section.local(name="samples", base_path=str(folder))
