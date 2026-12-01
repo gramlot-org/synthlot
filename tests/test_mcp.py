@@ -1,4 +1,4 @@
-"""The MCP face of the application, on a real Kajenn server, and the page it serves."""
+"""The MCP face of the application, on a real Kajenn server, with synthesizer pages open."""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -9,7 +9,7 @@ from kajenn import AsgiServer
 
 from gramlot_synth.site import Site
 
-TOOLS = {"list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
+TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
          "play_notes", "stop"}
 
 
@@ -48,10 +48,23 @@ class Mcp:
         return await self.request("tools/call", {"name": tool, "arguments": arguments})
 
 
+async def open_page(client):
+    """Open one synthesizer page: its PageStore starts with one instrument, i1."""
+    response = await client.get("/synth/pages/")
+    assert response.status_code == 200
+    assert "<title>Gramlot Synth</title>" in response.text
+
+
 @pytest.fixture
 async def mcp():
     async with running_site() as client:
         yield Mcp(client)
+
+
+async def test_no_page_open(mcp):
+    result = await mcp.call("list_instruments")
+    assert result["isError"] is True
+    assert "No synthesizer page is open" in result["content"][0]["text"]
 
 
 async def test_tools_list(mcp):
@@ -60,19 +73,35 @@ async def test_tools_list(mcp):
 
 
 async def test_play_an_instrument(mcp):
-    assert (await mcp.call("add_instrument", name="Piano", sound="Electric piano"))["structuredContent"] == {"id": "i1"}
-    played = await mcp.call("play_notes", instrument="i1", notes=["C4", "E4", 67], duration_ms=50)
+    await open_page(mcp.client)
+    assert (await mcp.call("add_instrument", name="Piano", sound="Electric piano"))["structuredContent"] == {"id": "i2"}
+    played = await mcp.call("play_notes", instrument="i2", notes=["C4", "E4", 67], duration_ms=50)
     assert played["structuredContent"]["notes"] == [60, 64, 67]
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status == [{"id": "i1", "name": "Piano", "owner": "mcp", "sound": "Electric piano",
-                       "held": ["C4", "E4", "G4"]}]
+    assert status == [{"id": "i1", "name": "Synth 1", "sound": "Init saw", "held": []},
+                      {"id": "i2", "name": "Piano", "sound": "Electric piano", "held": ["C4", "E4", "G4"]}]
     await asyncio.sleep(0.2)
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
-    assert status[0]["held"] == []
+    assert status[1]["held"] == []
+
+
+async def test_pages_are_separate(mcp):
+    await open_page(mcp.client)
+    await open_page(mcp.client)
+    pages = (await mcp.call("list_pages"))["structuredContent"]["pages"]
+    assert len(pages) == 2
+    first, last = pages[0]["page"], pages[1]["page"]
+    await mcp.call("add_instrument", page=first)
+    counts = {entry["page"]: len(entry["instruments"]) for entry in
+              (await mcp.call("list_pages"))["structuredContent"]["pages"]}
+    assert counts == {first: 2, last: 1}
+    # Without a page the tools act on the page opened last.
+    assert len((await mcp.call("list_instruments"))["structuredContent"]["instruments"]) == 1
+    assert (await mcp.call("list_instruments", page="nope"))["isError"] is True
 
 
 async def test_room_errors_are_tool_errors(mcp):
-    await mcp.call("add_instrument")
+    await open_page(mcp.client)
     for tool, arguments in [("select_sound", dict(instrument="i1", name="Nope")),
                             ("play_notes", dict(instrument="i1", notes=["H2"])),
                             ("set_knobs", dict(instrument="i1", sound={"cutoff": 1})),
@@ -82,15 +111,9 @@ async def test_room_errors_are_tool_errors(mcp):
 
 
 async def test_knobs_and_sounds(mcp):
-    await mcp.call("add_instrument")
+    await open_page(mcp.client)
     assert "Organ" in (await mcp.call("list_sounds"))["structuredContent"]["sounds"]
     await mcp.call("select_sound", instrument="i1", name="Organ")
     await mcp.call("set_knobs", instrument="i1", sound={"cutoff": 3000}, layers={"osc1": {"waveform": "square"}})
     status = (await mcp.call("list_instruments"))["structuredContent"]["instruments"]
     assert status[0]["sound"] == "Organ"
-
-
-async def test_page_opens(mcp):
-    response = await mcp.client.get("/synth/pages/")
-    assert response.status_code == 200
-    assert "<title>Gramlot Synth</title>" in response.text

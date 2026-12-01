@@ -1,12 +1,11 @@
 # gramlot-synth
 
-A shared Web Audio synthesizer. Gramlot builds the page, Kajenn serves it, and MCP clients
-can play it.
+A Web Audio synthesizer with many instruments in one page. Gramlot builds the page, Kajenn
+serves it, and MCP clients can play it.
 
-One room holds many instruments. Each instrument is one synthesizer with its sound, its knobs
-and its held notes. A browser window shows a panel for each instrument it owns. It plays the
-sound of every instrument in the room. The browser plays the sound. The server holds only the
-state of the room.
+Each instrument is one synthesizer with its sound, its knobs and its held notes. The page shows
+one panel for each instrument. The browser plays the sound. The server holds only the state of
+the page, in its PageStore.
 
 ## Start
 
@@ -27,10 +26,10 @@ Click **Enable audio** or a key: a browser starts audio only after a user gestur
 - Press Z or X to move the instrument one octave down or up.
 - Select a sound in the **Sounds** drawer: it goes to the focused instrument.
 - Edit the oscillators of the focused instrument in the **Sound** drawer. Save the result under a name.
-- **Add instrument** adds a panel to this window. **Remove** removes it.
-- The mixer row shows every instrument of the room. Its mute switch and volume act only in this window.
+- **Add instrument** adds a panel. **Remove** removes it.
+- The mixer row has one strip for each instrument, with a mute switch and a volume.
 
-Open the page in a second window or on a second computer: both windows play the same room.
+Each browser window is a separate page with its own instruments.
 
 ## MCP
 
@@ -39,27 +38,32 @@ the MCP client as an HTTP server.
 
 | Tool | What it does |
 | --- | --- |
-| `list_instruments` | The instruments of the room: ID, name, owner, sound, held notes |
+| `list_pages` | The open pages and their instruments |
+| `list_instruments` | The instruments of a page: ID, name, sound, held notes |
 | `list_sounds` | The names of the sounds of the library |
-| `add_instrument` | A new instrument owned by the MCP client |
-| `remove_instrument` | Remove an instrument from the room |
+| `add_instrument` | A new instrument with its panel |
+| `remove_instrument` | Remove an instrument and its panel |
 | `select_sound` | Load a sound of the library into an instrument |
 | `set_knobs` | Set sound, oscillator and keyboard knobs |
 | `play_notes` | Play notes together for a duration, for example `["C4", "E4", "G4"]` |
 | `stop` | Release the held notes of one instrument or of all |
 
-A wrong argument comes back as a tool error with a message the client can correct.
+Every tool except `list_pages` takes an optional `page` argument. Without it, the tool acts on
+the page opened last. A wrong argument comes back as a tool error with a message the client can
+correct.
 
 ## How it works
 
-- `room.py`: the shared store of the room, a Gramlot `PageStore`. The MCP tools and the pages write it.
-- `pages/index.py`: the page. Its `PageStore` binds `instruments`, `library` and `sounds` of the room.
-  The browser `dataBinder` declarations carry each change over the PageStore WebSocket.
+- `room.py`: `Room`, a Gramlot `PageStore` with `instruments`, `library` and `sounds`.
+- `pages/index.py`: the page. Its `PageStore` is a `Room`. The browser `dataBinder` declarations
+  carry each change over the PageStore WebSocket, in both directions.
 - `pages/index_aux.js`: the Logic. `Mixer` makes one `Instrument` (a Web Audio chain) for each
-  instrument of the room.
-- `application.py`: the Kajenn application. Each MCP tool is a `@route(channel_channels="mcp")`.
+  instrument of the page.
+- `application.py`: the Kajenn application. It keeps the room of each open page. Each MCP tool is
+  a `@route(channel_channels="mcp")` and runs in a Kajenn operation of the pages dispatcher, as the
+  PageStore channel does.
 
-The room lives in the server process. A restart empties it.
+The rooms live in the server process. A restart empties them.
 
 ## Test
 

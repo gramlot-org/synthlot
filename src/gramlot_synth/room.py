@@ -1,9 +1,9 @@
 # Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
-"""The shared store of one room: its instruments and its sound library.
+"""The store of one room: its instruments and its sound library.
 
-Every page of the room binds `instruments`, `library` and `sounds` of this store.
 Each instrument is one synthesizer: its sound, its held notes and its keyboard state.
-Each browser window plays the sound of every instrument of the room.
+In this version the room is the PageStore of one page. A later version can share one room
+between the pages of a meeting: the pages then bind its branches with `bind_path`.
 """
 
 import re
@@ -64,7 +64,7 @@ def checked(name, value, limits):
 
 
 class Room(PageStore):
-    """One room. The application gets it with `GramlotServer.shared_store(("synth", room), Room)`."""
+    """One room: `instruments`, `library` and `sounds`. The page binds them with `dataBinder`."""
 
     def __init__(self):
         super().__init__()
@@ -109,32 +109,24 @@ class Room(PageStore):
             raise ValueError(f"Unknown instrument {instrument_id!r}. Instruments of the room: {known}")
         return instrument
 
-    def add_instrument(self, owner, name=None, sound=DEFAULT_SOUND):
-        """Create one instrument with the sound called `sound`. `owner` is the page ID or 'mcp'."""
+    def add_instrument(self, name=None, sound=DEFAULT_SOUND):
+        """Create one instrument with the sound called `sound` and return its ID."""
         with self.lock:
             instrument_id = f"i{next(self._ids)}"
             synth = self.data.get_item(f"sounds.{self.sound_label(sound)}").deepcopy()
             self.data.set_item(f"instruments.{instrument_id}", Bag(dict(
-                name=name or f"Synth {instrument_id[1:]}", owner=owner, preset=sound, synth=synth,
+                name=name or f"Synth {instrument_id[1:]}", preset=sound, synth=synth,
                 held=Bag(), hold=False, velocity=100, transpose=0, note=None, midi=None, intensity=None)))
             return instrument_id
 
     def remove_instrument(self, instrument_id):
-        """Remove one instrument: every page stops its voices and drops its mixer strip."""
+        """Remove one instrument: the page stops its voices and drops its panel."""
         with self.lock:
             self.instrument(instrument_id)
             self.data.get_item("instruments").pop_node(instrument_id)
 
-    def remove_instruments(self, owner):
-        """Remove every instrument of `owner`, for example when its page closes."""
-        with self.lock:
-            instruments = self.data.get_item("instruments")
-            for node in list(instruments.get_nodes()):
-                if node.value.get_item("owner") == owner:
-                    instruments.pop_node(node.label)
-
     def select_sound(self, instrument_id, name):
-        """Load the sound called `name` into one instrument. The knobs of every page follow it."""
+        """Load the sound called `name` into one instrument. The knobs of the page follow it."""
         with self.lock:
             self.instrument(instrument_id)
             synth = self.data.get_item(f"sounds.{self.sound_label(name)}")
@@ -142,7 +134,7 @@ class Room(PageStore):
             self.data.set_item(f"instruments.{instrument_id}.preset", name)
 
     def write(self, path, value):
-        """Write a Bag leaf by leaf, so that every page receives the change of each knob."""
+        """Write a Bag leaf by leaf, so that the page receives the change of each knob."""
         if isinstance(value, Bag):
             for node in value.get_nodes():
                 self.write(f"{path}.{node.label}", node.value)
@@ -186,7 +178,7 @@ class Room(PageStore):
                 self.data.set_item(f"instruments.{instrument_id}.{path}", value)
 
     def press(self, instrument_id, midi, intensity):
-        """Hold one note with `intensity` 1-127: every page starts its voice and lights its key."""
+        """Hold one note with `intensity` 1-127: the page starts its voice and lights its key."""
         with self.lock:
             self.instrument(instrument_id)
             self.data.set_item(f"instruments.{instrument_id}.held.n{midi}", intensity)
@@ -222,7 +214,7 @@ class Room(PageStore):
         for node in self.data.get_item("instruments").get_nodes():
             instrument = node.value
             held = instrument.get_item("held")
-            result.append(dict(id=node.label, name=instrument.get_item("name"), owner=instrument.get_item("owner"),
+            result.append(dict(id=node.label, name=instrument.get_item("name"),
                                sound=instrument.get_item("preset"),
                                held=[note_name(int(entry.label[1:])) for entry in held.get_nodes() if entry.value]))
         return result

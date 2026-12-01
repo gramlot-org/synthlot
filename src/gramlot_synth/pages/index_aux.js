@@ -181,9 +181,10 @@ export class Logic {
         this.mixer?.sync(kwargs.instruments, kwargs.mix);
     }
 
-    /** The focus follows the panels of this page: a removed panel passes it to the first one left. */
+    /** The focus follows the panels of the page: a removed panel passes it to the first one left.
+     * `ids` is `room_ids`, the instrument IDs joined by commas. */
     keepFocus(node, kwargs) {
-        const ids = kwargs.panels?.keys() ?? [];
+        const ids = (kwargs.ids ?? '').split(',').filter(Boolean);
         if (!ids.includes(kwargs.focus)) node.SET('focus', ids[0] ?? null);
     }
 

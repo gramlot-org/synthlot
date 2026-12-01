@@ -9,8 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- The synthesizer room: a Kajenn application that serves the Gramlot synthesizer page.
-- Many instruments in one room. Each window plays every instrument of the room.
-- The MCP tools `list_instruments`, `list_sounds`, `add_instrument`, `remove_instrument`,
+- A Kajenn application that serves the Gramlot synthesizer page.
+- Many instruments in one page, with a mixer row.
+- The MCP tools `list_pages`, `list_instruments`, `list_sounds`, `add_instrument`, `remove_instrument`,
   `select_sound`, `set_knobs`, `play_notes` and `stop`.
 - The `gramlot-synth` command.

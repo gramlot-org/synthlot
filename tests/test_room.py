@@ -29,8 +29,8 @@ def test_note_name():
 
 
 def test_add_instrument_copies_the_sound(room):
-    first = room.add_instrument("page-a")
-    second = room.add_instrument("mcp", name="Piano", sound="Electric piano")
+    first = room.add_instrument()
+    second = room.add_instrument(name="Piano", sound="Electric piano")
     assert (first, second) == ("i1", "i2")
     assert room.data.get_item("instruments.i1.preset") == "Init saw"
     assert room.data.get_item("instruments.i2.name") == "Piano"
@@ -41,7 +41,7 @@ def test_add_instrument_copies_the_sound(room):
 
 
 def test_select_sound(room):
-    room.add_instrument("page-a")
+    room.add_instrument()
     room.select_sound("i1", "Organ")
     assert room.data.get_item("instruments.i1.preset") == "Organ"
     assert room.data.get_item("instruments.i1.synth.layers.osc3.on") is True
@@ -52,7 +52,7 @@ def test_select_sound(room):
 
 
 def test_set_knobs_checks_every_value_first(room):
-    room.add_instrument("page-a")
+    room.add_instrument()
     with pytest.raises(ValueError, match="cutoff"):
         room.set_knobs("i1", sound={"volume": 10, "cutoff": 5})
     assert room.data.get_item("instruments.i1.synth.volume") == 70
@@ -68,7 +68,7 @@ def test_set_knobs_checks_every_value_first(room):
 
 
 def test_press_and_release(room):
-    room.add_instrument("page-a")
+    room.add_instrument()
     room.press("i1", 60, 90)
     room.press("i1", 64, 90)
     assert room.status()[0]["held"] == ["C4", "E4"]
@@ -78,16 +78,17 @@ def test_press_and_release(room):
     assert room.status()[0]["held"] == []
 
 
-def test_remove_instruments_of_an_owner(room):
-    room.add_instrument("page-a")
-    room.add_instrument("page-b")
-    room.add_instrument("page-a")
-    room.remove_instruments("page-a")
+def test_remove_instrument(room):
+    room.add_instrument()
+    room.add_instrument()
+    room.remove_instrument("i1")
     assert [entry["id"] for entry in room.status()] == ["i2"]
+    with pytest.raises(ValueError, match="Unknown instrument"):
+        room.remove_instrument("i1")
 
 
 def test_save_sound(room):
-    room.add_instrument("page-a")
+    room.add_instrument()
     room.set_knobs("i1", sound={"cutoff": 1234})
     room.save_sound("i1", "Mine")
     assert room.sound_names()[-1] == "Mine"

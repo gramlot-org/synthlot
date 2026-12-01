@@ -1,17 +1,18 @@
 # Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
-"""The synthesizer room: Page and PageStore in Python, Logic in index_aux.js beside it.
+"""The synthesizer page: Page and PageStore in Python, Logic in index_aux.js beside it.
 
-The page binds three branches of the room store: `instruments`, `library` and `sounds`.
-It shows one panel for each instrument it owns. The browser plays every instrument of the room.
-Data that only this window uses stays outside the bound branches: `focus`, `mix`, `scope`, `ui`.
+The PageStore is the room of the page: `instruments`, `library` and `sounds`. The browser binds
+them with `dataBinder`. Each instrument has one panel. Data that only the browser uses stays
+outside those branches: `focus`, `mix`, `scope`, `ui`.
 """
 
 from urllib.parse import quote
 
-from genro_bag import Bag
 from gramlot import endpoint, source
 from gramlot_py_server.kajennspa import Page as BasePage
 from gramlot_py_server.kajennspa import PageStore as BasePageStore
+
+from gramlot_synth.room import Room
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 WHITE_WIDTH = 40
@@ -37,48 +38,26 @@ def wave_icon(path):
     return "data:image/svg+xml," + quote(svg, safe="-_.!~*'()")
 
 
-def always():
-    """Every page of the server may join the room: there is no login in this version."""
-    return True
-
-
-class PageStore(BasePageStore):
-    """Binds the room branches and keeps `panels`: the instruments this page owns."""
+class PageStore(Room, BasePageStore):
+    """The room of this page, with one instrument at the start. The MCP tools find it by page ID."""
 
     def main(self, root):
-        self.room = self.application.room()
-        self.bind_path("instruments", self.room, "instruments", writable=True, authorize=always)
-        self.bind_path("library", self.room, "library", authorize=always)
-        self.bind_path("sounds", self.room, "sounds", authorize=always)
-        self.data.set_item("panels", Bag())
-        self.add_panel()
-
-    def add_panel(self):
-        """A new instrument of the room, owned by this page, with its panel."""
-        instrument_id = self.room.add_instrument(self.page_id)
-        self.data.set_item(f"panels.{instrument_id}", True)
-        return instrument_id
-
-    def remove_panel(self, instrument_id):
-        """Remove one instrument of this page and its panel."""
-        if self.data.get_node(f"panels.{instrument_id}") is None:
-            raise ValueError(f"Instrument {instrument_id!r} does not belong to this page")
-        self.data.pop_node(f"panels.{instrument_id}")
-        self.room.remove_instrument(instrument_id)
+        super().main(root)
+        self.add_instrument()
+        self.application.register_room(self.page_id, self)
 
     def close(self):
-        """Closing the page removes its instruments from the room."""
-        room = getattr(self, "room", None)
-        if room is not None and not self._closed:
-            room.remove_instruments(self.page_id)
+        """Closing the page removes its room from the MCP tools."""
+        if not self._closed:
+            self.application.unregister_room(self.page_id)
         super().close()
 
 
 class Page(BasePage):
-    """A room of synthesizers. Each panel is one instrument: the focused panel takes the computer keys.
+    """Many synthesizers in one page. Each panel is one instrument: the focused panel takes the computer keys.
 
     The mouse, the computer keys and Hold mode write `held` of the instrument. The library selection
-    and the Sound drawer change the focused instrument. The Scope drawer shows the output of the room.
+    and the Sound drawer change the focused instrument. The Scope drawer shows the output of the page.
     """
 
     title = "Gramlot Synth"
@@ -87,7 +66,6 @@ class Page(BasePage):
         root.dataBinder("instruments", "instruments")
         root.dataBinder("library", "library")
         root.dataBinder("sounds", "sounds")
-        root.dataBinder("panels", "panels")
         border = root.borderContainer(height="100vh", design="sidebar", class_="synth-frame")
         self.sounds_drawer(border.contentPane(region="left", width=220, splitter=True, minSize=160, maxSize=360,
                                               drawer=True, drawer_label="Sounds", class_="sounds-drawer"))
@@ -104,12 +82,12 @@ class Page(BasePage):
         bar.button("^audio.label", id="enable-audio", class_="audio-button").dataController(func="unlockAudio")
         stage.dataFormula("audio.label", "running ? 'Audio on' : 'Enable audio'", running="^audio.running",
                           _init=True)
-        # The mixer lists every instrument of the room; `room_ids` changes only when one joins or leaves.
+        # The mixer and the panels follow `room_ids`: it changes only when an instrument is added or removed.
         stage.dataFormula("room_ids", "instruments ? instruments.keys().join(',') : ''", instruments="^instruments")
         stage.div(class_="mixer").remote("mixer", ids="^room_ids", _cachedRemote=True)
-        stage.div(class_="panels").remote("instrument_panels", panels="^panels", _if="panels")
+        stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
         stage.dataController(func="mixInstruments", instruments="^instruments", mix="^mix")
-        stage.dataController(func="keepFocus", panels="^panels", focus="=focus")
+        stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
         stage.dataRpc("select_sound", instrument="=focus", selection="^library_selection",
                       _if="instrument && selection")
         stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
@@ -119,22 +97,22 @@ class Page(BasePage):
     @endpoint
     def add_instrument(self, **kwargs):
         """A new instrument for this page; the answer is its ID, which takes the focus."""
-        return self.store.add_panel()
+        return self.store.add_instrument()
 
     @endpoint
     def remove_instrument(self, instrument, **kwargs):
-        self.store.remove_panel(instrument)
+        self.store.remove_instrument(instrument)
 
     @endpoint
     def select_sound(self, instrument, selection, **kwargs):
         """Load the library entry at `selection` into the focused instrument. A category selects nothing."""
-        node = self.store.room.data.get_node(f"library.{selection}")
+        node = self.store.data.get_node(f"library.{selection}")
         if node is not None and "sound" in node.attr:
-            self.store.room.select_sound(instrument, node.attr["caption"])
+            self.store.select_sound(instrument, node.attr["caption"])
 
     @endpoint
     def save_sound(self, instrument, name, **kwargs):
-        self.store.room.save_sound(instrument, name)
+        self.store.save_sound(instrument, name)
 
     # -- page sections ------------------------------------------------------------------------------
 
@@ -154,23 +132,23 @@ class Page(BasePage):
 
     @source
     def mixer(self, root, ids=None, **kwargs):
-        """One strip for each instrument of the room: its name, a mute switch and the volume in this window."""
+        """One strip for each instrument: its name, its sound, a mute switch and a volume, kept in the browser."""
         for instrument_id in filter(None, (ids or "").split(",")):
             strip = root.div(class_="strip", datapath=f"mix.{instrument_id}")
             strip.span(f"^instruments.{instrument_id}.name", class_="strip-name")
             strip.span(f"^instruments.{instrument_id}.preset", class_="strip-sound")
             strip.checkbox(value="^.mute", mode="switch", aria_label="Mute")
             strip.knob(value="^.volume", default=100, min=0, max=100, step=1, size=28, live=True,
-                       aria_label="Volume in this window")
+                       aria_label="Mixer volume")
 
     @source
-    def instrument_panels(self, root, panels=None, **kwargs):
-        """One panel for each instrument of this page."""
-        for instrument_id in panels.keys():
+    def instrument_panels(self, root, ids=None, **kwargs):
+        """One panel for each instrument of the page."""
+        for instrument_id in filter(None, (ids or "").split(",")):
             self.instrument_panel(root, instrument_id)
 
     def instrument_panel(self, parent, instrument_id):
-        """One synthesizer, bound to `instruments.<id>` of the room. Window-only values go under `ui.<id>`."""
+        """One synthesizer at `instruments.<id>`. Values that only the browser uses go under `ui.<id>`."""
         ui = f"ui.{instrument_id}"
         pane = parent.section(class_=f"^focus:={{}} === '{instrument_id}' ? 'synth focused' : 'synth'",
                               datapath=f"instruments.{instrument_id}", tabindex=0,
@@ -254,7 +232,7 @@ class Page(BasePage):
         self.knob(knobs, ".level", "Level", 0, 100, 1)
 
     def scope_drawer(self, drawer):
-        """The waveform, harmonics and Lissajous figure of the room output, for the last note played."""
+        """The waveform, harmonics and Lissajous figure of the page output, for the last note played."""
         scopes = drawer.div(class_="scopes")
         self.signal_chart(scopes.section(class_="scope", datapath=".waveform"), "Waveform", "milliseconds",
                           "amplitude", -1, 1, "line")
