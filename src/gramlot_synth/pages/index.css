@@ -17,7 +17,7 @@
     --synth-gutter: 12px;
     --synth-gap: 8px;
 }
-body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 70%); color: var(--synth-ink); }
+body { margin: 0; background: radial-gradient(circle at 50% 0, #47474c, #2e2e32 75%); color: var(--synth-ink); }
 .synth-frame {
     font-size: 13px;
     /* Gramlot theme tokens: widgets inside the synth follow the graphite and orange palette. */
@@ -41,14 +41,13 @@ body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 
     text-transform: uppercase; font-weight: 600; color: var(--synth-label); }
 
 /* -- Top bar: thin and black, the logo on the left, Master on the right ----------------------------- */
-.room-bar { display: flex; align-items: center; gap: var(--synth-gap); box-sizing: border-box; block-size: 36px;
+.room-bar { display: flex; align-items: center; gap: var(--synth-gap); box-sizing: border-box; block-size: 40px;
     padding: 0 var(--synth-gutter); background: #0b0b0c; border-block-end: 1px solid #222224; }
-.room-logo { block-size: 22px; inline-size: auto; margin-inline-end: auto; }
+.room-logo { block-size: 30px; inline-size: auto; margin-inline-end: auto; }
 .master { display: flex; align-items: center; gap: var(--synth-gap); }
 .master-volume { display: flex; align-items: center; gap: 6px; color: var(--synth-label); font-size: .66rem;
     letter-spacing: .12em; text-transform: uppercase; }
-/* The range input of Gramlot takes its color from --gramlot-brand-blue: here it is the orange accent. */
-.master-volume gramlot-horizontal-slider { inline-size: 90px; --gramlot-brand-blue: var(--synth-accent); }
+.master-volume gramlot-horizontal-slider { inline-size: 90px; }
 .block { display: flex; align-items: center; gap: var(--synth-gap); padding: 4px 10px; border-radius: 10px;
     background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
 .small-knob, .small-field { display: flex; align-items: center; gap: 6px; color: var(--synth-label); font-size: .72rem; }

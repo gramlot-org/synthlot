@@ -46,6 +46,8 @@ BAR_ICON_SIZE = 18
 # The synthlot logo of the top bar, as an image asset URL.
 LOGO = "data:image/svg+xml," + quote((Path(__file__).parent / "synthlot-logo.svg").read_text(),
                                      safe="-_.!~*'()")
+# The AI icon of the top bar: one large and one small four-point star.
+AI_ICON = "M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z M18 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"
 METRONOME_ICON = "M9 3h6l4 18H5z M8 15h8 M12 15l5-10"
 ZOOM_OUT_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6"
 ZOOM_IN_ICON = "M10 4a6 6 0 1 0 .01 0 M14.5 14.5L20 20 M7 10h6 M10 7v6"
@@ -151,8 +153,11 @@ class Page(BasePage):
         frame = page.borderContainer(region="center", design="sidebar")
         # The chat needs a model: without ANTHROPIC_API_KEY the page has no chat drawer.
         if os.environ.get("ANTHROPIC_API_KEY"):
+            # The AI icon of the top bar and the handle of the drawer both open and close it.
             self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
-                                               drawer="close", drawer_label="Chat", class_="chat-drawer"))
+                                               drawer="^ui.chatOpen:={} ? true : 'close'",
+                                               drawer_onclick="this.SET('ui.chatOpen', show)",
+                                               class_="chat-drawer"))
         # The recorder is an extra: a drawer at the bottom, closed at the start. Its splitter sets its height.
         recorder = frame.contentPane(region="bottom", height=300, splitter=True, minSize=140, maxSize=800,
                                      drawer="close", drawer_label="Recorder", class_="recorder-drawer")
@@ -278,11 +283,17 @@ class Page(BasePage):
         An icon shows the selection background while its palette is open."""
         volume = master.div(class_="master-volume")
         volume.span("Vol")
-        volume.horizontalSlider(value="^.volume", min=0, max=100, step=1, live=True, aria_label="Master volume")
+        volume.horizontalSlider(value="^.volume", min=0, max=100, step=1, live=True, thin=True,
+                                aria_label="Master volume")
         scopes = self.icon_bar(master, "Master commands", size=BAR_ICON_SIZE, count=len(SCOPES))
         for name, caption, path in SCOPES:
             scopes.menuline(caption=caption, icon=icon(path), checked=f"^palettes.{name}",
                             action=f"this.SET('palettes.{name}', !this.GET('palettes.{name}'))")
+        # The last icon opens the chat. Without ANTHROPIC_API_KEY the page has no chat and no icon.
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            assistant = self.icon_bar(master, "Assistant", size=BAR_ICON_SIZE)
+            assistant.menuline(caption="Chat with the assistant", icon=icon(AI_ICON), checked="^ui.chatOpen",
+                               action="this.SET('ui.chatOpen', !this.GET('ui.chatOpen'))")
 
     def palette(self, root, title, open_path, geometry, **kwargs):
         """A nonmodal window that the user can move, resize and close, opened by `open_path`.
