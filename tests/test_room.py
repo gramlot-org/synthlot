@@ -1,0 +1,95 @@
+"""The room store: instruments, sounds, knobs and held notes."""
+
+import pytest
+
+from gramlot_synth.room import Room, midi_number, note_name
+
+
+@pytest.fixture
+def room():
+    store = Room()
+    store.start()
+    yield store
+    store.close()
+
+
+@pytest.mark.parametrize("note, midi", [("C4", 60), ("A4", 69), ("F#3", 54), ("Bb2", 46), ("c-1", 0), (72, 72)])
+def test_midi_number(note, midi):
+    assert midi_number(note) == midi
+
+
+@pytest.mark.parametrize("note", ["H4", "C", "C#", 128, -1, "A9"])
+def test_midi_number_refuses(note):
+    with pytest.raises(ValueError):
+        midi_number(note)
+
+
+def test_note_name():
+    assert note_name(61) == "C#4"
+
+
+def test_add_instrument_copies_the_sound(room):
+    first = room.add_instrument("page-a")
+    second = room.add_instrument("mcp", name="Piano", sound="Electric piano")
+    assert (first, second) == ("i1", "i2")
+    assert room.data.get_item("instruments.i1.preset") == "Init saw"
+    assert room.data.get_item("instruments.i2.name") == "Piano"
+    room.set_knobs("i2", sound={"cutoff": 500})
+    # The instrument owns a copy: the library sound stays as it was.
+    label = room.sound_label("Electric piano")
+    assert room.data.get_item(f"sounds.{label}.cutoff") == 4000
+
+
+def test_select_sound(room):
+    room.add_instrument("page-a")
+    room.select_sound("i1", "Organ")
+    assert room.data.get_item("instruments.i1.preset") == "Organ"
+    assert room.data.get_item("instruments.i1.synth.layers.osc3.on") is True
+    with pytest.raises(ValueError, match="Unknown sound"):
+        room.select_sound("i1", "Nope")
+    with pytest.raises(ValueError, match="Unknown instrument"):
+        room.select_sound("i9", "Organ")
+
+
+def test_set_knobs_checks_every_value_first(room):
+    room.add_instrument("page-a")
+    with pytest.raises(ValueError, match="cutoff"):
+        room.set_knobs("i1", sound={"volume": 10, "cutoff": 5})
+    assert room.data.get_item("instruments.i1.synth.volume") == 70
+    room.set_knobs("i1", sound={"volume": 10}, layers={"osc2": {"on": True, "waveform": "square", "level": 40}},
+                   keyboard={"transpose": -1})
+    assert room.data.get_item("instruments.i1.synth.volume") == 10
+    assert room.data.get_item("instruments.i1.synth.layers.osc2.waveform") == "square"
+    assert room.data.get_item("instruments.i1.transpose") == -1
+    with pytest.raises(ValueError, match="waveform"):
+        room.set_knobs("i1", layers={"osc1": {"waveform": "noise"}})
+    with pytest.raises(ValueError, match="Unknown layer"):
+        room.set_knobs("i1", layers={"osc4": {"on": True}})
+
+
+def test_press_and_release(room):
+    room.add_instrument("page-a")
+    room.press("i1", 60, 90)
+    room.press("i1", 64, 90)
+    assert room.status()[0]["held"] == ["C4", "E4"]
+    room.release("i1", 60)
+    assert room.status()[0]["held"] == ["E4"]
+    room.release_all("i1")
+    assert room.status()[0]["held"] == []
+
+
+def test_remove_instruments_of_an_owner(room):
+    room.add_instrument("page-a")
+    room.add_instrument("page-b")
+    room.add_instrument("page-a")
+    room.remove_instruments("page-a")
+    assert [entry["id"] for entry in room.status()] == ["i2"]
+
+
+def test_save_sound(room):
+    room.add_instrument("page-a")
+    room.set_knobs("i1", sound={"cutoff": 1234})
+    room.save_sound("i1", "Mine")
+    assert room.sound_names()[-1] == "Mine"
+    assert room.data.get_item(f"sounds.{room.sound_label('Mine')}.cutoff") == 1234
+    assert room.data.get_item("library.saved").get_node(room.sound_label("Mine")).attr["caption"] == "Mine"

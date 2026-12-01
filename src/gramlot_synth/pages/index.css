@@ -1,0 +1,101 @@
+/* Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0 */
+:root {
+    /* Graphite surfaces, one orange accent. */
+    --synth-body: #1b1b1d;
+    --synth-panel: #262628;
+    --synth-panel-edge: #38383b;
+    --synth-ink: #ececec;
+    --synth-muted: #9a9a9e;
+    --synth-accent: #ff8a1f;
+    --synth-warm: #ff8a1f;
+    --synth-accent-soft: #ff8a1f40;
+}
+body { margin: 0; background: radial-gradient(circle at 50% 0, #2c2c2f, #111112 70%); color: var(--synth-ink); }
+.synth-frame {
+    /* Gramlot theme tokens: widgets inside the synth follow the graphite and orange palette. */
+    --gramlot-background: var(--synth-body); --gramlot-surface: var(--synth-panel); --gramlot-surface-subtle: #2e2e31;
+    --gramlot-ink: var(--synth-ink); --gramlot-text-secondary: var(--synth-muted);
+    --gramlot-border: var(--synth-panel-edge); --gramlot-border-control: #4a4a4e; --gramlot-field-background: #1f1f21;
+    --gramlot-action: var(--synth-accent); --gramlot-action-hover: #ffa24d; --gramlot-selected: var(--synth-accent-soft);
+    --gramlot-focus-ring: var(--synth-accent);
+    --gramlot-tree-selected-background: var(--synth-accent-soft); --gramlot-tree-selected-color: var(--synth-accent);
+    --gramlot-switch-on: var(--synth-accent); --gramlot-switch-off: #4a4a4e; --gramlot-switch-thumb: #ececec;
+    --gramlot-drawer-background: var(--synth-warm); --gramlot-drawer-color: #1b1b1d; --gramlot-drawer-opacity: .85; --gramlot-drawer-font-size: 10px; --gramlot-drawer-label-hover-scale: 1.2;
+    --gramlot-drawer-active-opacity: 1;
+    /* Closed drawer handles always show their label, not only on hover. */
+    --gramlot-drawer-reveal: 1; }
+.stage { padding: .75rem; overflow: auto; }
+
+.synth { max-inline-size: 72rem; margin-inline: auto; padding: .75rem 1rem 1rem; border-radius: 16px;
+    background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); border: 1px solid #3c3c40;
+    box-shadow: 0 30px 60px #0009, inset 0 1px 0 #ffffff14; display: grid; gap: .6rem; }
+
+.synth-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.synth-header h2, .room-bar h1 { margin: 0; font-size: 1.15rem; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; color: var(--synth-ink); }
+.display { flex: 1 1 auto; min-inline-size: 18rem; padding: .3rem .8rem; border-radius: 8px; background: #120c06; border: 1px solid #3d2612;
+    box-shadow: inset 0 2px 8px #000c; font-family: ui-monospace, Menlo, monospace; color: var(--synth-accent); }
+.display label { color: #a35a17; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; }
+.display #note, .display #midi, .display #intensity, .display #hold { font-size: 1.1rem; min-block-size: 1.3rem; text-shadow: 0 0 8px #ff8a1f80; }
+
+.panel { display: flex; flex-wrap: wrap; gap: .75rem; align-items: stretch; }
+.modules { display: contents; }
+.panel .module { flex: 1 1 0; min-inline-size: max-content; }
+.sounds-drawer { background: #1e1e20; padding: 1rem; overflow: auto; border-inline-end: 1px solid var(--synth-panel-edge); display: grid; gap: .6rem; align-content: start; }
+gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
+.module { padding: .35rem .6rem .4rem; border-radius: 12px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge);
+    box-shadow: inset 0 1px 0 #ffffff0d; }
+.module h2, .scope h2 { margin: 0 0 .3rem; font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--synth-muted); font-weight: 600; }
+.knobs { color: var(--synth-warm); justify-items: center; --gramlot-label-gap: 0; --gramlot-formlet-gap: 4px 12px; }
+.knobs label { color: var(--synth-muted); font-size: .72rem; }
+.waveforms { color: var(--synth-ink); display: grid; gap: .35rem; }
+
+.scope-drawer { background: #151516; padding: .75rem; }
+.scopes { display: grid; grid-template-columns: 1fr 1fr 220px; gap: .75rem; }
+.lissajous-plot { display: block; inline-size: 100%; block-size: 160px; }
+.lissajous-axis { stroke: #3a3a3e; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lissajous-trace { fill: none; stroke: var(--synth-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.scope { padding: .75rem 1rem; border-radius: 12px; background: #111112; border: 1px solid #2c2c2f; box-shadow: inset 0 2px 10px #000a; }
+
+.keybed { padding: 10px 10px 6px; border-radius: 10px; background: linear-gradient(180deg, #0e0e0f, #1d1d1f); box-shadow: inset 0 4px 10px #000c; }
+.keyboard { display: block; inline-size: 100%; block-size: auto; touch-action: none; user-select: none; }
+.key { cursor: pointer; transition: fill .05s; }
+
+.key.white { stroke: #9a9a94; stroke-width: 1; }
+.key.black { stroke: #000; stroke-width: 1; filter: drop-shadow(0 3px 2px #0008); }
+.key-label { fill: #9a9a94; font: 600 10px ui-monospace, Menlo, monospace; pointer-events: none; }
+
+.sound-drawer { background: #1e1e20; padding: 1rem; overflow: auto; border-inline-start: 1px solid var(--synth-panel-edge); }
+.drawer-title { margin: 0 0 .75rem; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: var(--synth-ink); }
+.layer { margin-block-end: .75rem; padding: .75rem; border-radius: 10px; background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.layer h3 { margin: 0; font-size: .72rem; letter-spacing: .15em; text-transform: uppercase; color: var(--synth-muted); }
+.layer-head { display: flex; justify-content: space-between; align-items: center; margin-block-end: .5rem; }
+.layer .waveforms { display: block; margin-block-end: .5rem; }
+.layer:last-child h3 { margin-block-end: .5rem; }
+
+@media (max-width: 900px) {
+    .scopes { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    .stage { padding: .5rem; }
+    .synth { padding: 1rem; }
+}
+.key.white.on { fill: #ffc58f; }
+.key.black.on { fill: #c45f08; }
+/* A drag across the keys must not select the page text. */
+.stage { -webkit-user-select: none; user-select: none; }
+.keys-hint { margin: -.3rem 0 0; font-size: .7rem; color: var(--synth-muted); opacity: .9; text-align: center; }
+.synth-header h2 { flex: none; }
+
+/* The room: a bar with the commands, the mixer of every instrument, the panels of this window. */
+.room-bar { display: flex; align-items: center; gap: .75rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
+.room-bar h1 { flex: 1 1 auto; }
+.audio-button { font-weight: 600; }
+.mixer { display: flex; flex-wrap: wrap; gap: .5rem; max-inline-size: 72rem; margin: 0 auto .6rem; }
+.strip { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border-radius: 10px;
+    background: var(--synth-panel); border: 1px solid var(--synth-panel-edge); }
+.strip-name { font-weight: 600; }
+.strip-sound { color: var(--synth-accent); font-size: .8rem; }
+.panels { display: grid; gap: 1rem; max-inline-size: 72rem; margin-inline: auto; }
+.synth:focus { outline: none; }
+.synth.focused { border-color: var(--synth-accent); box-shadow: 0 30px 60px #0009, 0 0 0 1px var(--synth-accent); }
+.remove-button { flex: none; }
