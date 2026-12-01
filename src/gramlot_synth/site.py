@@ -1,8 +1,10 @@
 # Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
 """The Kajenn configuration recipe: `kajenn serve` reads it, `gramlot-synth` passes it."""
 
+import os
 from pathlib import Path
 
+from genro_bag.resolvers import EnvResolver
 from genro_storage import StorageManager
 from kajenn.config.templates import DefaultConfiguration
 
@@ -18,7 +20,18 @@ class Site(DefaultConfiguration):
 
     def storage_section(self, cfg):
         """The default `site:` and `home:` mounts, and `samples:` for the sample sets of the sampler.
-        A deployment that keeps the samples in object storage declares `samples:` as an s3 mount."""
+
+        With GRAMLOT_SYNTH_SAMPLES_BUCKET, `samples:` is that S3 bucket: the endpoint, the region and
+        the keys come from GRAMLOT_SYNTH_SAMPLES_ENDPOINT, _REGION, _ACCESS_KEY and _SECRET_KEY.
+        Without it, `samples:` is the folder `samples` of the deployment directory."""
         section = cfg.storage(app=StorageManager, storage_key=self.storage_key)
         self.storage_mounts(section)
-        section.local(name="samples", base_path=str(Path.cwd() / SAMPLES_FOLDER))
+        bucket = os.environ.get("GRAMLOT_SYNTH_SAMPLES_BUCKET")
+        if bucket:
+            section.s3(name="samples", bucket=bucket,
+                       endpoint_url=EnvResolver("GRAMLOT_SYNTH_SAMPLES_ENDPOINT"),
+                       region=os.environ.get("GRAMLOT_SYNTH_SAMPLES_REGION"),
+                       access_key=EnvResolver("GRAMLOT_SYNTH_SAMPLES_ACCESS_KEY"),
+                       secret_key=EnvResolver("GRAMLOT_SYNTH_SAMPLES_SECRET_KEY"))
+        else:
+            section.local(name="samples", base_path=str(Path.cwd() / SAMPLES_FOLDER))

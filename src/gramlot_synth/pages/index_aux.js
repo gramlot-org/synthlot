@@ -148,8 +148,7 @@ class SampleLibrary {
     }
 
     async load(set, preset, entry) {
-        const response = await fetch(new URL(`${set}/presets/${preset}.json`, this.base));
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const response = await this.fetchCached(new URL(`${set}/presets/${preset}.json`, this.base));
         entry.zones = (await response.json()).zones;
         const ids = [...new Set(entry.zones.map(zone => zone.sample))];
         const buffers = await Promise.all(ids.map(id => this.buffer(set, id)));
@@ -157,11 +156,24 @@ class SampleLibrary {
         entry.ready = true;
     }
 
+    /** A file of a sample set from the browser cache, or from the server the first time: a sample set
+     * does not change once built, so a page loaded again does not download it again. The Cache API exists
+     * only on HTTPS and on localhost; elsewhere every page load downloads the files. */
+    async fetchCached(url) {
+        const cache = globalThis.caches ? await caches.open(SAMPLE_CACHE) : null;
+        const cached = await cache?.match(url);
+        if (cached) return cached;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+        await cache?.put(url, response.clone());
+        return response;
+    }
+
     /** One decoded sample, shared by every preset that plays it. */
     buffer(set, id) {
         const key = `${set}/${id}`;
         if (!this.buffers.has(key)) {
-            this.buffers.set(key, fetch(new URL(`${set}/samples/${id}.ogg`, this.base))
+            this.buffers.set(key, this.fetchCached(new URL(`${set}/samples/${id}.ogg`, this.base))
                 .then(response => response.arrayBuffer())
                 .then(data => this.context.decodeAudioData(data)));
         }
@@ -169,6 +181,8 @@ class SampleLibrary {
     }
 }
 
+/** The browser cache of the sample set files. */
+const SAMPLE_CACHE = 'gramlot-synth-samples';
 /** The level of a sampled voice at full velocity: the samples are louder than the oscillators. */
 const SAMPLE_LEVEL = 0.6;
 /** The longest release of a sampled voice, in seconds. */

@@ -16,6 +16,7 @@ dependencies = [
     "kajenn>=0.10.1",
     "gramlot>=0.4.0",
     "genro-bag>=0.29.0",
+    "genro-storage[s3]>=0.8.5",
     "cryptography>=43",
     "anthropic>=2.15",
 ]

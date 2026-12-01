@@ -1,0 +1,49 @@
+# The container image of gramlot-synth, on every push to develop.
+# Tags: develop-<run>-<commit> (gpkube Flux picks the highest run) and sha-<commit>.
+name: Container image
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha
+            type=raw,value=develop-${{ github.run_number }}-{{sha}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/amd64
+          provenance: false
+      - name: Smoke-test the published image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}"
+          docker run -d --name synth-smoke -p 127.0.0.1:18790:8790 "$image"
+          trap 'docker rm -f synth-smoke' EXIT
+          if ! curl --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 --fail --silent --show-error -o /dev/null http://127.0.0.1:18790/synth/pages/; then
+            docker logs synth-smoke
+            exit 1
+          fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18790/synth/samples/musescore/index.json)" = 404

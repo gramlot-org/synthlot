@@ -7,6 +7,7 @@ outside those branches: `focus`, `palettes`, `scope`, `ui`.
 """
 
 import json
+import os
 from urllib.parse import quote
 
 from genro_bag import Bag
@@ -139,8 +140,10 @@ class Page(BasePage):
         bar = frame.contentPane(region="top").div(class_="room-bar")
         bar.h1("Gramlot Synth")
         self.master_panel(bar.div(class_="master block", datapath="master"))
-        self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
-                                           drawer="close", drawer_label="Chat", class_="chat-drawer"))
+        # The chat needs a model: without ANTHROPIC_API_KEY the page has no chat drawer.
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            self.chat_drawer(frame.contentPane(region="right", width=380, splitter=True, minSize=280, maxSize=720,
+                                               drawer="close", drawer_label="Chat", class_="chat-drawer"))
         # The recorder is an extra: a drawer at the bottom, closed at the start. Its splitter sets its height.
         recorder = frame.contentPane(region="bottom", height=300, splitter=True, minSize=140, maxSize=800,
                                      drawer="close", drawer_label="Recorder", class_="recorder-drawer")
