@@ -140,13 +140,13 @@ async def test_oscillator_tools(mcp):
 async def test_track_tools(mcp):
     await open_page(mcp.client)
     assert (await mcp.call("set_transport", bpm=90, meter=3)).get("isError") is None
-    assert (await mcp.call("add_track", instrument="i1", name="Chords"))["structuredContent"] == {"id": "t1"}
+    assert (await mcp.call("add_track", sound="Electric piano", name="Chords"))["structuredContent"] == {"id": "t1"}
     events = [{"at": 0, "length": 3, "notes": ["C3", "E3", "G3"]}, {"at": 3, "length": 3, "notes": ["F3", "A3", "C4"]}]
     result = await mcp.call("set_track", track="t1", events=events)
     assert result["structuredContent"] == {"track": "t1", "events": 2}
     tracks = (await mcp.call("list_tracks"))["structuredContent"]
     assert (tracks["bars"], tracks["beats"]) == (2, 6)
-    assert tracks["tracks"] == [{"id": "t1", "name": "Chords", "instrument": "i1", "muted": False, "events": 2}]
+    assert tracks["tracks"] == [{"id": "t1", "name": "Chords", "sound": "Electric piano", "muted": False, "events": 2}]
     assert (await mcp.call("play"))["structuredContent"] == {"playing": True}
     assert (await mcp.call("stop"))["structuredContent"] == {"stopped": ["i1"]}
     # An event after the last beat of the loop is a tool error.

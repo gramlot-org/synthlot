@@ -129,7 +129,8 @@ class Page(BasePage):
         # The recorder sits between the bar and the instruments: open, it moves the instruments down.
         self.recorder_panel(stage)
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
-        stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
+        stage.dataController(func="mixInstruments", instruments="^instruments", master="^master",
+                             tracks="^recorder.tracks")
         stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
         stage.dataController(func="record", recording="^recorder.recording", armed="=recorder.armed")
         stage.dataController(func="keepFocus", ids="^room_ids", focus="=focus")
@@ -158,9 +159,20 @@ class Page(BasePage):
         self.store.save_sound(instrument, name)
 
     @endpoint
-    def add_track(self, instrument, **kwargs):
-        """A new track for the instrument; the answer is its ID, which the page arms for recording."""
-        return self.store.add_track(instrument)
+    def add_track(self, sound, **kwargs):
+        """A new track with the sound called `sound`; the answer is its ID, which the page selects."""
+        return self.store.add_track(sound)
+
+    @endpoint
+    def arm_track(self, track, instrument, **kwargs):
+        """Select a track on the instrument with the focus; `track` "none" clears the selection."""
+        self.store.arm_track(None if track == "none" else track, instrument)
+
+    @endpoint
+    def set_track_sound(self, choice, **kwargs):
+        """`choice` is "<track>|<sound name>", written by the sound menu of a track."""
+        track, name = choice.split("|", 1)
+        self.store.set_track_sound(track, name)
 
     @endpoint
     def clear_track(self, track, **kwargs):
@@ -249,7 +261,7 @@ class Page(BasePage):
                    class_=f"^focus:={{}} === '{instrument_id}' ? 'focus-icon on' : 'focus-icon'")
         self.display(header.formlet(columns=5, class_="display"), ui)
         commands = header.div(class_="panel-commands")
-        self.sound_menu_slot(commands, instrument_id, SOUND_ICON)
+        self.sound_menu_slot(commands, f"ui.{instrument_id}.pick", SOUND_ICON)
         commands = self.icon_bar(commands, "Instrument commands")
         for name, caption, path in PANEL_COMMANDS:
             commands.menuline(caption=caption, icon=icon(path), action=f"this.SET('{ui}.{name}', true)")
@@ -262,30 +274,34 @@ class Page(BasePage):
                        _onResult=f"this.SET('{ui}.pick', null)")
         self.sound_designer(pane, instrument_id)
 
-    def sound_menu_slot(self, parent, instrument_id, icon_path):
-        """A place for the sound menu of an instrument. It is built again when a sound is saved."""
-        parent.div(class_="sound-menu").remote("sound_menu", instrument=instrument_id, icon_path=icon_path,
+    def sound_menu_slot(self, parent, target, icon_path, caption="Choose sound"):
+        """A place for a sound menu that writes the chosen name to `target`. It is built again when a sound
+        is saved."""
+        parent.div(class_="sound-menu").remote("sound_menu", target=target, icon_path=icon_path, caption=caption,
                                                saved="^saved_ids", _cachedRemote=True)
 
     @source
-    def sound_menu(self, root, instrument=None, icon_path=None, **kwargs):
-        """An icon that opens the sound library as a menu: one submenu for each category, then My sounds.
-        An entry writes the sound name to `ui.<id>.pick`."""
+    def sound_menu(self, root, target=None, icon_path=None, caption=None, **kwargs):
+        """An icon that opens the sound library as a menu."""
+        self.library_menu(self.icon_bar(root, caption).menuline(caption=caption, icon=icon(icon_path)).menu(),
+                          lambda name: f"this.SET('{target}', {json.dumps(name)})")
+
+    def library_menu(self, menu, action):
+        """The sound library in `menu`: one submenu for each category, then My sounds.
+        `action(name)` is the inline code of the entry of the sound called `name`."""
         library = self.store.data.get_item("library")
-        menu = self.icon_bar(root, "Sound").menuline(caption="Choose sound", icon=icon(icon_path)).menu()
         for category in library.get_item("factory").get_nodes():
-            self.sound_entries(menu.menuline(caption=category.attr["caption"]).menu(), instrument, category.value)
+            self.sound_entries(menu.menuline(caption=category.attr["caption"]).menu(), category.value, action)
         menu.menuline("-")
         saved = library.get_item("saved")
         if len(saved):
-            self.sound_entries(menu.menuline(caption="My sounds").menu(), instrument, saved)
+            self.sound_entries(menu.menuline(caption="My sounds").menu(), saved, action)
         else:
             menu.menuline(caption="My sounds", disabled=True)
 
-    def sound_entries(self, menu, instrument_id, sounds):
+    def sound_entries(self, menu, sounds, action):
         for node in sounds.get_nodes():
-            name = node.attr["caption"]
-            menu.menuline(caption=name, action=f"this.SET('ui.{instrument_id}.pick', {json.dumps(name)})")
+            menu.menuline(caption=node.attr["caption"], action=action(node.attr["caption"]))
 
     def sound_designer(self, pane, instrument_id):
         """The Design palette: a toolbar with Open, Name, Save and Add oscillator, then the oscillators.
@@ -295,7 +311,7 @@ class Page(BasePage):
         pane.dataFormula(f"{ui}.presetName", "preset", preset="^.preset", _init=True)
         frame = self.palette_frame(pane, f"^{ui}.designerTitle", f"{ui}.designer", ("340px", "90px", "320px", "380px"))
         top = frame.top.div(class_="palette-toolbar")
-        self.sound_menu_slot(top, instrument_id, OPEN_ICON)
+        self.sound_menu_slot(top, f"ui.{instrument_id}.pick", OPEN_ICON)
         bar = self.icon_bar(top, "Sound commands")
         bar.menuline(group=True).textbox(value=f"^{ui}.presetName", placeholder="Name", aria_label="Sound name",
                                          width="10rem")
@@ -347,23 +363,21 @@ class Page(BasePage):
                                       live=True, aria_label="Bars")
         bar.menuline(group=True).span("bars", class_="toolbar-label")
         bar.spacer(flex=1)
-        bar.menuline(group=True).div().remote("add_track_menu", ids="^room_ids", _cachedRemote=True)
+        self.sound_menu_slot(bar.menuline(group=True), "ui.addTrack", ADD_ICON, "Add track")
         root.dataController(func="recorderSignature", tracks="^recorder.tracks", bars="^recorder.bars",
                             meter="^transport.meter")
-        root.dataRpc("add_track", instrument="^ui.addTrack", _if="instrument",
-                     _onResult="this.SET('ui.addTrack', null); this.SET('recorder.armed', result)")
+        root.dataRpc("add_track", sound="^ui.addTrack", _if="sound",
+                     _onResult="this.SET('ui.addTrack', null); this.SET('ui.armTrack', result)")
+        # Selecting a track links it to the instrument with the focus; "none" clears the selection.
+        root.dataRpc("arm_track", track="^ui.armTrack", instrument="=focus", _if="track",
+                     _onResult="this.SET('ui.armTrack', null)")
+        root.dataRpc("set_track_sound", choice="^ui.trackSound", _if="choice",
+                     _onResult="this.SET('ui.trackSound', null)")
         root.dataRpc("clear_track", track="^ui.clearTrack", _if="track", _onResult="this.SET('ui.clearTrack', null)")
         root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
                      _onResult="this.SET('ui.removeTrack', null)")
         panel.div(class_="recorder-lanes").remote("recorder_lanes", signature="^ui.recorderSignature",
-                                                  ids="^room_ids", _cachedRemote=True)
-
-    @source
-    def add_track_menu(self, root, ids=None, **kwargs):
-        """The Add track icon: a menu with one entry for each instrument of the page."""
-        menu = self.icon_bar(root, "Add track").menuline(caption="Add track", icon=icon(ADD_ICON)).menu()
-        for node in self.store.data.get_item("instruments").get_nodes():
-            menu.menuline(caption=node.value.get_item("name"), action=f"this.SET('ui.addTrack', '{node.label}')")
+                                                  saved="^saved_ids", _cachedRemote=True)
 
     @source
     def recorder_lanes(self, root, **kwargs):
@@ -384,26 +398,21 @@ class Page(BasePage):
         for node in tracks:
             self.track_row(root.div(class_="track"), node.label, node.value, beats, meter)
 
-    def track_instrument_menu(self, head, track_id, current):
-        """The instrument of a track as a menu: a click on its name lists the instruments of the page."""
-        instruments = self.store.data.get_item("instruments")
-        node = instruments.get_node(current)
-        caption = node.value.get_item("name") if node is not None else "Choose instrument"
-        menu = head.menu(presentation="bar", aria_label="Track instrument", class_="track-instrument").menuline(
-            caption=caption).menu()
-        for node in instruments.get_nodes():
-            menu.menuline(caption=node.value.get_item("name"), checked=node.label == current,
-                          action=f"this.SET('recorder.tracks.{track_id}.instrument', '{node.label}')")
+    def track_sound_menu(self, head, track_id, preset):
+        """The sound of a track as a menu: a click on its name opens the sound library."""
+        menu = head.menu(presentation="bar", aria_label="Track sound", class_="track-instrument").menuline(
+            caption=preset).menu()
+        self.library_menu(menu, lambda name: f"this.SET('ui.trackSound', {json.dumps(track_id + '|' + name)})")
 
     def track_row(self, row, track_id, track, beats, meter):
-        """The header of a track (name, instrument, arm, mute, clear, remove) and its lane of notes."""
+        """The header of a track (name, sound, select, mute, clear, remove) and its lane of notes."""
         head = row.div(class_="track-head", datapath=f"recorder.tracks.{track_id}")
         head.div(track.get_item("name"), class_="track-name")
-        self.track_instrument_menu(head, track_id, track.get_item("instrument"))
+        self.track_sound_menu(head, track_id, track.get_item("preset"))
         commands = self.icon_bar(head, "Track commands", size=16)
-        commands.menuline(caption="Arm for recording", icon=icon(ARM_ICON),
+        commands.menuline(caption="Select: play and record it with the keys", icon=icon(ARM_ICON),
                           checked=f"^recorder.armed:={{}} === '{track_id}'",
-                          action=f"this.SET('recorder.armed', this.GET('recorder.armed') === '{track_id}' ? null : "
+                          action=f"this.SET('ui.armTrack', this.GET('recorder.armed') === '{track_id}' ? 'none' : "
                                  f"'{track_id}')")
         commands.menuline(caption="Mute", icon=icon(MUTE_ICON), checked="^.muted",
                           action="this.SET('.muted', !this.GET('.muted'))")

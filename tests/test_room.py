@@ -151,35 +151,58 @@ def test_transport(room):
 
 
 def test_tracks(room):
-    room.add_instrument()
-    room.add_instrument(name="Bass")
-    assert room.add_track("i1") == "t1"
-    assert room.add_track("i1", name="Chords") == "t2"
-    assert room.add_track("i2") == "t3"
+    assert room.add_track() == "t1"
+    assert room.add_track("Electric piano", name="Chords") == "t2"
+    assert room.add_track("Sub bass") == "t3"
+    assert room.data.get_item("recorder.tracks.t3.name") == "Sub bass 3"
     room.set_track("t2", [{"at": 0, "length": 4, "notes": ["C3", "E3", 55]},
                           {"at": 4.5, "length": 0.5, "notes": ["F3"], "velocity": 80}])
     events = room.data.get_item("recorder.tracks.t2.events")
     assert list(events.get_item("e1.notes").values()) == [48, 52, 55]
     assert events.get_item("e2.velocity") == 80
     summary = room.tracks()
-    assert (summary["bars"], summary["beats"]) == (2, 8)
-    assert [(track["id"], track["instrument"], track["events"]) for track in summary["tracks"]] == [
-        ("t1", "i1", 0), ("t2", "i1", 2), ("t3", "i2", 0)]
+    assert (summary["bars"], summary["beats"], summary["selected"]) == (2, 8, None)
+    assert [(track["id"], track["sound"], track["events"]) for track in summary["tracks"]] == [
+        ("t1", "Init saw", 0), ("t2", "Electric piano", 2), ("t3", "Sub bass", 0)]
     for wrong, message in [({"at": 8, "length": 1, "notes": ["C3"]}, "at"),
                            ({"at": 0, "length": 0, "notes": ["C3"]}, "length"),
                            ({"at": 0, "length": 1, "notes": []}, "notes"),
                            ({"at": 0, "length": 1, "notes": ["C3"], "pitch": 3}, "unknown")]:
         with pytest.raises(ValueError, match=message):
             room.set_track("t2", [wrong])
+    room.set_track("t1", [], sound="Organ")
+    assert room.data.get_item("recorder.tracks.t1.preset") == "Organ"
+    assert len(room.data.get_item("recorder.tracks.t1.synth.layers")) == 3
     room.clear_track("t2")
     assert len(room.data.get_item("recorder.tracks.t2.events")) == 0
-    # Removing an instrument removes its tracks.
-    room.data.set_item("recorder.armed", "t1")
-    room.remove_instrument("i1")
-    assert [track["id"] for track in room.tracks()["tracks"]] == ["t3"]
-    assert room.data.get_item("recorder.armed") is None
+    room.remove_track("t3")
     with pytest.raises(ValueError, match="Unknown track"):
-        room.set_track("t1", [])
+        room.set_track("t3", [])
+
+
+def test_selected_track_plays_through_an_instrument(room):
+    room.add_instrument()
+    room.add_track("Organ")
+    room.add_track("Acid")
+    room.arm_track("t1", "i1")
+    # The instrument takes the sound of the selected track.
+    assert room.data.get_item("instruments.i1.preset") == "Organ"
+    assert (room.data.get_item("recorder.armed"), room.data.get_item("recorder.linked")) == ("t1", "i1")
+    # A change on the instrument goes back to the track when the selection changes.
+    room.set_knobs("i1", sound={"cutoff": 1234})
+    room.arm_track("t2", "i1")
+    assert room.data.get_item("recorder.tracks.t1.synth.cutoff") == 1234
+    assert room.data.get_item("instruments.i1.preset") == "Acid"
+    # A new sound for the selected track also goes to its instrument.
+    room.set_track_sound("t2", "Bells")
+    assert room.data.get_item("instruments.i1.preset") == "Bells"
+    room.arm_track(None, None)
+    assert room.data.get_item("recorder.armed") is None
+    assert room.data.get_item("recorder.tracks.t2.preset") == "Bells"
+    # Removing the linked instrument clears the selection.
+    room.arm_track("t1", "i1")
+    room.remove_instrument("i1")
+    assert room.data.get_item("recorder.linked") is None
 
 
 def test_recorder_settings(room):

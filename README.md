@@ -34,12 +34,15 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
 - The Transport block plays and stops the recorder tracks, in a loop. Its knobs set the tempo (BPM)
   and the beats of a bar; it shows the current bar and beat. Its tape icon shows and hides the Recorder.
-- The Recorder opens between the bar and the instruments. Every track plays one instrument; many
-  tracks can play the same instrument, and a click on the instrument of a track changes it.
-  All tracks loop on the same number of bars. The + icon adds a track.
-- To record: arm a track (circle icon), press Record. One bar of metronome counts in, then the loop
-  starts. The notes you play on the instrument of the armed track go into the track; every turn of
-  the loop adds the new notes to the old ones. Quantize rounds the start of each note.
+- The Recorder opens between the bar and the instruments. Every track has its own sound, for example
+  a piano track and a strings track; a click on the sound of a track opens the sound library.
+  All tracks loop on the same number of bars. The + icon adds a track with a sound of the library.
+- Select a track (circle icon): the instrument with the focus takes its sound, and the track plays
+  through that instrument. A change of its knobs or oscillators goes back to the track when you select
+  another track.
+- To record: select a track, press Record. One bar of metronome counts in, then the loop starts.
+  The notes you play go into the selected track; every turn of the loop adds the new notes to the
+  old ones. Quantize rounds the start of each note.
 - While the transport plays, the notes of the tracks light their keys.
 - The Master block sets the output volume. Its three icons open scope palettes on the output
   of every instrument: Waveform, Harmonics and Lissajous.
@@ -68,7 +71,7 @@ the MCP client as an HTTP server.
 | `set_transport` | Set the tempo (BPM) and the meter (beats per bar) |
 | `list_tracks` | The recorder tracks and the loop length |
 | `set_recorder` | Set the loop length in bars, the quantize and the metronome |
-| `add_track` | Add a track that plays an instrument |
+| `add_track` | Add a track with a sound of the library |
 | `set_track` | Replace the notes of a track: events (beat, length, notes, velocity) |
 | `clear_track` | Remove the notes of a track |
 | `remove_track` | Remove a track |
@@ -86,7 +89,7 @@ correct.
   carry each change over the PageStore WebSocket, in both directions.
 - `pages/index_aux.js`: the Logic. `Mixer` makes one `Instrument` (a Web Audio chain) for each
   instrument of the page. `Sequencer` plays the tracks on the Web Audio clock, 120 ms ahead.
-  `Recording` writes the notes played on the armed instrument into its track.
+  `Recording` writes the notes played on the instrument of the selected track into that track.
 - `application.py`: the Kajenn application. It keeps the room of each open page. Each MCP tool is
   a `@route(channel_channels="mcp")` and runs in a Kajenn operation of the pages dispatcher, as the
   PageStore channel does.

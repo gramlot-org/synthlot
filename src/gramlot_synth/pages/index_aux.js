@@ -176,18 +176,22 @@ class Mixer {
         this.scopePeak = 0;
     }
 
-    /** Creates, updates and removes the Instrument objects to match `instruments`; applies the Master volume. */
-    sync(instruments, master) {
+    /** Creates, updates and removes the Instrument objects to match `instruments` and the recorder `tracks`;
+     * applies the Master volume. */
+    sync(instruments, master, tracks) {
         this.bus.gain.value = (master?.getItem('volume') ?? 80) / 100;
         const present = new Set();
-        for (const node of instruments?.getNodes() ?? []) {
-            present.add(node.label);
-            let instrument = this.instruments.get(node.label);
+        // A track has its own sound: an Instrument keyed `track:<id>`, with no held notes.
+        const sources = [...(instruments?.getNodes() ?? []).map(node => [node.label, node.value]),
+                         ...(tracks?.getNodes() ?? []).map(node => [`track:${node.label}`, node.value])];
+        for (const [label, data] of sources) {
+            present.add(label);
+            let instrument = this.instruments.get(label);
             if (!instrument) {
                 instrument = new Instrument(this);
-                this.instruments.set(node.label, instrument);
+                this.instruments.set(label, instrument);
             }
-            instrument.apply(node.value);
+            instrument.apply(data);
         }
         for (const [label, instrument] of this.instruments) {
             if (present.has(label)) continue;
@@ -283,7 +287,7 @@ class Sequencer {
         const now = this.mixer.context.currentTime;
         const from = this.scheduledUntil;
         const until = this.beatAt(now + LOOKAHEAD);
-        const {instruments, tracks, meter, bars, metronome} = this.read();
+        const {instruments, tracks, meter, bars, metronome, armed, linked} = this.read();
         const loop = bars * meter;
         if (until > from) {
             for (let beat = Math.ceil(from); beat < until; beat += 1) {
@@ -291,10 +295,12 @@ class Sequencer {
             }
             for (const node of tracks?.getNodes() ?? []) {
                 const track = node.value;
-                const instrumentId = track.getItem('instrument');
-                const instrument = this.mixer.instruments.get(instrumentId);
+                // The selected track plays through its instrument, so the keys and the knobs sound as it does.
+                const throughInstrument = node.label === armed && linked && instruments.getItem(linked);
+                const key = throughInstrument ? linked : `track:${node.label}`;
+                const instrument = this.mixer.instruments.get(key);
                 if (!instrument || track.getItem('muted')) continue;
-                const data = instruments.getItem(instrumentId);
+                const data = throughInstrument ? instruments.getItem(linked) : track;
                 for (const row of track.getItem('events')?.getNodes() ?? []) {
                     const event = row.value;
                     const at = event.getItem('at');
@@ -305,7 +311,7 @@ class Sequencer {
                         const seconds = event.getItem('length') * 60 / this.bpm;
                         for (const midi of values(event.getItem('notes'))) {
                             instrument.playScheduled(data, midi, event.getItem('velocity'), when, seconds);
-                            this.light(instrumentId, data, midi, when - now, seconds);
+                            if (throughInstrument) this.light(linked, data, midi, when - now, seconds);
                         }
                     }
                 }
@@ -408,7 +414,7 @@ export class Logic {
         }
         if (this.mixer.context.state !== 'running') this.mixer.context.resume();
         else if (!node.GET('audio.running')) node.SET('audio.running', true);
-        this.mixer.sync(node.GET('instruments'), node.GET('master'));
+        this.mixer.sync(node.GET('instruments'), node.GET('master'), node.GET('recorder.tracks'));
         if (!this.sequencer?.running && node.GET('transport.playing')) {
             this.transport(node, {playing: true, bpm: node.GET('transport.bpm')});
         }
@@ -424,7 +430,8 @@ export class Logic {
             this.sequencer = new Sequencer(this.mixer,
                 () => ({instruments: node.GET('instruments'), tracks: node.GET('recorder.tracks'),
                         meter: node.GET('transport.meter'), bars: node.GET('recorder.bars'),
-                        metronome: node.GET('recorder.metronome')}),
+                        metronome: node.GET('recorder.metronome'), armed: node.GET('recorder.armed'),
+                        linked: node.GET('recorder.linked')}),
                 (position, fraction) => this.showPosition(node, position, fraction));
         }
         if (kwargs.playing && !this.sequencer.running) {
@@ -445,7 +452,7 @@ export class Logic {
             return;
         }
         const trackId = kwargs.armed;
-        const instrumentId = trackId && node.GET(`recorder.tracks.${trackId}.instrument`);
+        const instrumentId = trackId && node.GET('recorder.linked');
         if (!instrumentId) {
             node.SET('recorder.recording', false);
             return;
@@ -483,7 +490,7 @@ export class Logic {
                 const event = row.value;
                 return `${event.getItem('at')}/${event.getItem('length')}/${values(event.getItem('notes')).join('.')}`;
             });
-            return `${node.label}=${track.getItem('instrument')}|${track.getItem('name')}|${events.join(';')}`;
+            return `${node.label}=${track.getItem('preset')}|${track.getItem('name')}|${events.join(';')}`;
         });
         const signature = `${kwargs.bars}x${kwargs.meter}:${tracks.join(',')}`;
         if (node.GET('ui.recorderSignature') !== signature) node.SET('ui.recorderSignature', signature);
@@ -492,7 +499,7 @@ export class Logic {
     /** Every change of the instruments or of the Master volume: the Mixer follows it, once audio is on.
      * While the recorder records, the held notes of the armed instrument become track notes. */
     mixInstruments(_node, kwargs) {
-        this.mixer?.sync(kwargs.instruments, kwargs.master);
+        this.mixer?.sync(kwargs.instruments, kwargs.master, kwargs.tracks);
         this.recording?.follow(kwargs.instruments);
     }
 

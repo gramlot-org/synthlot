@@ -82,8 +82,9 @@ class Room(PageStore):
         self.data.set_item("instruments", Bag())
         self.data.set_item("master", Bag(dict(volume=80)))
         self.data.set_item("transport", Bag(dict(bpm=120, meter=4, playing=False)))
+        # `armed` is the selected track; `linked` is the instrument that plays it while it is selected.
         self.data.set_item("recorder", Bag(dict(bars=2, metronome=True, quantize="1/16", recording=False, armed=None,
-                                                tracks=Bag())))
+                                                linked=None, tracks=Bag())))
         self.data.set_item("sounds", Bag())
         library = Bag()
         library.set_item("factory", Bag(), caption="Factory", section=True)
@@ -135,10 +136,16 @@ class Room(PageStore):
         """Remove one instrument: the page stops its voices and drops its panel."""
         with self.lock:
             self.instrument(instrument_id)
+            if self.data.get_item("recorder.linked") == instrument_id:
+                self.arm_track(None, None)
             self.data.get_item("instruments").pop_node(instrument_id)
-            for track_id in [node.label for node in self.data.get_item("recorder.tracks").get_nodes()
-                             if node.value.get_item("instrument") == instrument_id]:
-                self.remove_track(track_id)
+
+    def load_synth(self, path, synth):
+        """Write a copy of `synth` at `path` (an instrument or a track): the knobs of `synth` one by one,
+        `layers` as a whole, because the new sound can have another number of oscillators."""
+        for node in synth.get_nodes():
+            self.data.set_item(f"{path}.{node.label}", node.value.deepcopy() if isinstance(node.value, Bag)
+                               else node.value)
 
     def select_sound(self, instrument_id, name):
         """Load the sound called `name` into one instrument. The knobs of the page follow it.
@@ -301,25 +308,60 @@ class Room(PageStore):
                 if value is not None:
                     self.data.set_item(f"recorder.{name}", value)
 
-    def add_track(self, instrument_id, name=None):
-        """Add an empty track that plays one instrument, and return its ID. Many tracks can play one instrument."""
+    def add_track(self, sound=DEFAULT_SOUND, name=None):
+        """Add an empty track with a copy of the sound called `sound`, and return its ID."""
         with self.lock:
-            instrument = self.instrument(instrument_id)
+            synth = self.data.get_item(f"sounds.{self.sound_label(sound)}").deepcopy()
             track_id = f"t{next(self._track_ids)}"
             self.data.set_item(f"recorder.tracks.{track_id}", Bag(dict(
-                name=name or f"{instrument.get_item('name')} {track_id[1:]}", instrument=instrument_id, muted=False,
-                events=Bag())))
+                name=name or f"{sound} {track_id[1:]}", preset=sound, synth=synth, muted=False, events=Bag())))
             return track_id
+
+    def set_track_sound(self, track_id, name):
+        """Give a track a copy of the sound called `name`. A selected track also loads it into its instrument."""
+        with self.lock:
+            self.track(track_id)
+            synth = self.data.get_item(f"sounds.{self.sound_label(name)}")
+            self.data.set_item(f"recorder.tracks.{track_id}.synth", synth.deepcopy())
+            self.data.set_item(f"recorder.tracks.{track_id}.preset", name)
+            linked = self.data.get_item("recorder.linked")
+            if self.data.get_item("recorder.armed") == track_id and linked:
+                self.select_sound(linked, name)
+
+    def arm_track(self, track_id, instrument_id):
+        """Select a track for playing and recording on an instrument, or none with `track_id` None.
+
+        The instrument takes the sound of the track: the keys sound as the recording will. While the track
+        is selected it plays through that instrument, so a change of a knob is heard at once. The previous
+        selected track keeps the sound of the instrument when the selection changes.
+        """
+        with self.lock:
+            armed, linked = self.data.get_item("recorder.armed"), self.data.get_item("recorder.linked")
+            if armed and linked and self.data.get_node(f"recorder.tracks.{armed}") is not None \
+                    and self.data.get_node(f"instruments.{linked}") is not None:
+                self.load_synth(f"recorder.tracks.{armed}.synth", self.data.get_item(f"instruments.{linked}.synth"))
+                self.data.set_item(f"recorder.tracks.{armed}.preset", self.data.get_item(f"instruments.{linked}.preset"))
+            if track_id is None:
+                self.data.set_item("recorder.armed", None)
+                self.data.set_item("recorder.linked", None)
+                return
+            track = self.track(track_id)
+            self.instrument(instrument_id)
+            self.load_synth(f"instruments.{instrument_id}.synth", track.get_item("synth"))
+            self.data.set_item(f"instruments.{instrument_id}.preset", track.get_item("preset"))
+            self.data.set_item("recorder.armed", track_id)
+            self.data.set_item("recorder.linked", instrument_id)
 
     def remove_track(self, track_id):
         with self.lock:
             self.track(track_id)
-            self.data.get_item("recorder.tracks").pop_node(track_id)
             if self.data.get_item("recorder.armed") == track_id:
                 self.data.set_item("recorder.armed", None)
+                self.data.set_item("recorder.linked", None)
+            self.data.get_item("recorder.tracks").pop_node(track_id)
 
-    def set_track(self, track_id, events, instrument=None, name=None, muted=None):
-        """Replace the events of a track; optionally change its instrument, name and mute.
+    def set_track(self, track_id, events, sound=None, name=None, muted=None):
+        """Replace the events of a track; optionally change its sound, name and mute.
 
         Each event is a mapping with `at` (start beat from 0), `length` (beats), `notes` (names or MIDI
         numbers, played together) and an optional `velocity` 1-127. A beat is a quarter note.
@@ -342,9 +384,8 @@ class Room(PageStore):
                                                 velocity=velocity)))
         with self.lock:
             track = self.track(track_id)
-            if instrument is not None:
-                self.instrument(instrument)
-                track.set_item("instrument", instrument)
+            if sound is not None:
+                self.set_track_sound(track_id, sound)
             if name is not None:
                 track.set_item("name", name)
             if muted is not None:
@@ -361,8 +402,9 @@ class Room(PageStore):
         meter = self.data.get_item("transport.meter")
         recorder = self.data.get_item("recorder")
         return dict(bars=recorder.get_item("bars"), beats=recorder.get_item("bars") * meter,
+                    selected=recorder.get_item("armed"),
                     tracks=[dict(id=node.label, name=node.value.get_item("name"),
-                                 instrument=node.value.get_item("instrument"), muted=node.value.get_item("muted"),
+                                 sound=node.value.get_item("preset"), muted=node.value.get_item("muted"),
                                  events=len(node.value.get_item("events")))
                             for node in recorder.get_item("tracks").get_nodes()])
 
