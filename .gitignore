@@ -6,5 +6,5 @@ dist/
 temp/
 .DS_Store
 
-# Sample sets built by `gramlot-synth samples build`: data, not source.
+# Sample sets built by `synthlot samples build`: data, not source.
 /samples/

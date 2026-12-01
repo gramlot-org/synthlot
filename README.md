@@ -1,4 +1,4 @@
-# gramlot-synth
+# synthlot
 
 A Web Audio synthesizer with many instruments in one page. Gramlot builds the page, Kajenn
 serves it, and MCP clients can play it.
@@ -11,10 +11,10 @@ the page, in its PageStore.
 
 ```sh
 uv venv && uv pip install -e .
-.venv/bin/gramlot-synth
+.venv/bin/synthlot
 ```
 
-Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other options go to
+Open <http://127.0.0.1:8790/pages/>. The default port is 8790. Other options go to
 `kajenn serve`, for example `--port 9000` or `--reload`.
 
 ### Sampled sounds
@@ -27,12 +27,12 @@ The sampler plays the recorded samples of a SoundFont. To install the MuseScore 
 2. In the deployment directory, run:
 
    ```sh
-   .venv/bin/gramlot-synth samples build MuseScore_General.sf3 MuseScore_General_License.md
+   .venv/bin/synthlot samples build MuseScore_General.sf3 MuseScore_General_License.md
    ```
 
 The command writes `samples/musescore`: an index, one file for each preset and one Ogg file for each
 sample. The `samples:` storage mount of the site reads that folder, and the app serves it at
-`/synth/samples/`. A deployment can declare `samples:` as an s3 mount instead. Without the folder,
+`/samples/`. A deployment can declare `samples:` as an s3 mount instead. Without the folder,
 the library has no Sampled section.
 
 ## Play
@@ -92,7 +92,7 @@ MCP client: it prepares tracks, designs sounds and starts the transport. Choose 
 Model menu. The assistant needs an Anthropic API key in the environment of the server:
 
 ```sh
-ANTHROPIC_API_KEY=... .venv/bin/gramlot-synth
+ANTHROPIC_API_KEY=... .venv/bin/synthlot
 ```
 
 The reply comes when the model finishes; meanwhile the page keeps playing, and the message shows the
@@ -100,7 +100,7 @@ tools it calls.
 
 ## MCP
 
-The MCP endpoint is `http://127.0.0.1:8790/synth/_meta/mcp` (Streamable HTTP). Add this URL to
+The MCP endpoint is `http://127.0.0.1:8790/_meta/mcp` (Streamable HTTP). Add this URL to
 the MCP client as an HTTP server.
 
 | Tool | What it does |

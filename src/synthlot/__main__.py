@@ -1,8 +1,8 @@
 # Copyright 2026 Softwell S.r.l. - SPDX-License-Identifier: Apache-2.0
-"""`gramlot-synth`: run `kajenn serve` on the recipe of this package. The default port is 8790.
+"""`synthlot`: run `kajenn serve` on the recipe of this package. The default port is 8790.
 Other options go to kajenn serve.
 
-`gramlot-synth samples build <soundfont.sf3> [<license.md>] [--name <set>]` writes the sample set of a
+`synthlot samples build <soundfont.sf3> [<license.md>] [--name <set>]` writes the sample set of a
 SoundFont into `samples/<set>` of the current directory, where the `samples:` mount of the site reads it.
 """
 
@@ -21,7 +21,7 @@ DEFAULT_SAMPLE_SET = "musescore"
 
 
 def build_samples(argv):
-    parser = argparse.ArgumentParser(prog="gramlot-synth samples build")
+    parser = argparse.ArgumentParser(prog="synthlot samples build")
     parser.add_argument("soundfont", help="an SF3 file: its samples are Ogg Vorbis streams")
     parser.add_argument("license", nargs="?", help="the license text of the SoundFont, copied beside the samples")
     parser.add_argument("--name", default=DEFAULT_SAMPLE_SET, help="the name of the sample set")

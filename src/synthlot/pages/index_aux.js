@@ -182,7 +182,7 @@ class SampleLibrary {
 }
 
 /** The browser cache of the sample set files. */
-const SAMPLE_CACHE = 'gramlot-synth-samples';
+const SAMPLE_CACHE = 'synthlot-samples';
 /** The level of a sampled voice at full velocity: the samples are louder than the oscillators. */
 const SAMPLE_LEVEL = 0.6;
 /** The longest release of a sampled voice, in seconds. */

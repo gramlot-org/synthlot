@@ -5,8 +5,8 @@ import struct
 
 import pytest
 
-from gramlot_synth.soundfont import (ATTACK_VOL, ATTENUATION, INSTRUMENT, KEY_RANGE, ROOT_KEY, SAMPLE_ID,
-                                     SAMPLE_MODES, SoundFont, build, zones_of)
+from synthlot.soundfont import (ATTACK_VOL, ATTENUATION, INSTRUMENT, KEY_RANGE, ROOT_KEY, SAMPLE_ID,
+                                SAMPLE_MODES, SoundFont, build, zones_of)
 
 OGG = b"OggS1234"
 

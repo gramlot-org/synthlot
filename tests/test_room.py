@@ -2,8 +2,8 @@
 
 import pytest
 
-from gramlot_synth.room import LAYER_KNOBS, SOUND_KNOBS, Room, midi_number, note_name
-from gramlot_synth.sounds import GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, WAVEFORMS
+from synthlot.room import LAYER_KNOBS, SOUND_KNOBS, Room, midi_number, note_name
+from synthlot.sounds import GENERAL_MIDI, GENERAL_MIDI_PROGRAMS, WAVEFORMS
 
 
 @pytest.fixture

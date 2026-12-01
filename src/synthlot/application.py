@@ -13,7 +13,7 @@ from typing import Any
 
 from genro_routes import route
 from gramlot_py_server.kajennspa import Application
-from kajenn.exceptions import HTTPBadRequest, HTTPNotFound
+from kajenn.exceptions import HTTPBadRequest, HTTPNotFound, Redirect
 
 from .room import midi_number
 
@@ -22,10 +22,10 @@ PAGES = Path(__file__).parent / "pages"
 SAMPLE_MEDIA_TYPES = {".json": "application/json", ".ogg": "audio/ogg", ".md": "text/markdown"}
 
 
-class SynthApplication(Application):
+class SynthlotApplication(Application):
     """The synthesizer page below `pages/`, and one MCP tool for each room operation."""
 
-    mcp_name = "gramlot-synth"
+    mcp_name = "synthlot"
 
     def __init__(self, **kwargs):
         kwargs.setdefault("pages", str(PAGES))
@@ -36,6 +36,11 @@ class SynthApplication(Application):
         dispatcher = super().add_pages(name, pages, **options)
         self.pages_dispatcher = dispatcher
         return dispatcher
+
+    @route()
+    def index(self):
+        """The bare mount answers with the page: a redirect to `pages/`."""
+        raise Redirect("/" + "/".join(filter(None, (self.mount, "pages"))) + "/")
 
     @route()
     def samples(self, *parts):

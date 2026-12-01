@@ -7,7 +7,7 @@ import httpx
 import pytest
 from kajenn import AsgiServer
 
-from gramlot_synth.site import Site
+from synthlot.site import Site
 
 TOOLS = {"list_pages", "list_instruments", "list_sounds", "add_instrument", "remove_instrument", "select_sound", "set_knobs",
          "play_notes", "stop", "set_master", "add_oscillator", "remove_oscillator",
@@ -41,7 +41,7 @@ class Mcp:
 
     async def request(self, method, params=None):
         self.ids += 1
-        response = await self.client.post("/synth/_meta/mcp", json={
+        response = await self.client.post("/_meta/mcp", json={
             "jsonrpc": "2.0", "id": self.ids, "method": method, "params": params or {}})
         assert response.status_code == 200, response.text
         return response.json()["result"]
@@ -52,9 +52,12 @@ class Mcp:
 
 async def open_page(client):
     """Open one synthesizer page: its PageStore starts with one instrument, i1."""
-    response = await client.get("/synth/pages/")
+    # The root of the site leads to the page.
+    root = await client.get("/")
+    assert root.status_code == 302 and root.headers["location"] == "/pages/"
+    response = await client.get("/pages/")
     assert response.status_code == 200
-    assert "<title>Gramlot Synth</title>" in response.text
+    assert "<title>Synthlot</title>" in response.text
 
 
 @pytest.fixture

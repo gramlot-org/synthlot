@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "gramlot-synth"
+name = "synthlot"
 version = "0.1.0"
 description = "A shared Web Audio synthesizer: Gramlot pages on Kajenn, played by people and by MCP clients"
 readme = "README.md"
@@ -25,15 +25,15 @@ dependencies = [
 test = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
 
 [project.scripts]
-gramlot-synth = "gramlot_synth.__main__:main"
+synthlot = "synthlot.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/gramlot-org/gramlot-synth"
-Repository = "https://github.com/gramlot-org/gramlot-synth"
-Issues = "https://github.com/gramlot-org/gramlot-synth/issues"
+Homepage = "https://github.com/gramlot-org/synthlot"
+Repository = "https://github.com/gramlot-org/synthlot"
+Issues = "https://github.com/gramlot-org/synthlot/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/gramlot_synth"]
+packages = ["src/synthlot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

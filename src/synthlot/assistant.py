@@ -35,7 +35,7 @@ class Assistant:
         self.application = application
         self.history = []
         self.busy = False
-        self.engine = McpEngine(router=application.route, channel="mcp", name="gramlot-synth")
+        self.engine = McpEngine(router=application.route, channel="mcp", name="synthlot")
 
     def start(self, text, model):
         """Start a turn on a background thread. The answer is the text of the placeholder message."""

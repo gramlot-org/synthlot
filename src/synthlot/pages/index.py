@@ -16,8 +16,8 @@ from gramlot import ChatPageStore, ChatPane, endpoint, source
 from gramlot_py_server.kajennspa import Page as BasePage
 from gramlot_py_server.kajennspa import PageStore as BasePageStore
 
-from gramlot_synth.assistant import MODELS, Assistant
-from gramlot_synth.room import MAX_BARS, QUANTIZE, Room
+from synthlot.assistant import MODELS, Assistant
+from synthlot.room import MAX_BARS, QUANTIZE, Room
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 WHITE_WIDTH = 40
@@ -69,7 +69,7 @@ WAVEFORMS = [
 
 # The SVG paths of the icons, on a 24x24 grid.
 # The commands of an instrument panel after its sound menu: name, caption and icon path.
-# The sample set of the sampler, built by `gramlot-synth samples build`.
+# The sample set of the sampler, built by `synthlot samples build`.
 SAMPLE_SET = "musescore"
 PANEL_COMMANDS = [
     ("designer", "Design sound", "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6"),
@@ -130,7 +130,7 @@ class Page(BasePage):
     which show the output of every instrument.
     """
 
-    title = "Gramlot Synth"
+    title = "Synthlot"
 
     def main(self, root):
         root.dataBinder("instruments", "instruments")
