@@ -126,6 +126,8 @@ class Page(BasePage):
         # The sound menus follow `saved_ids`: it changes only when a sound is saved.
         stage.dataFormula("saved_ids", "library ? library.getItem('saved').keys().join(',') : ''",
                           library="^library")
+        # The recorder sits between the bar and the instruments: open, it moves the instruments down.
+        self.recorder_panel(stage)
         stage.div(class_="panels").remote("instrument_panels", ids="^room_ids", _cachedRemote=True)
         stage.dataController(func="mixInstruments", instruments="^instruments", master="^master")
         stage.dataController(func="transport", playing="^transport.playing", bpm="^transport.bpm")
@@ -134,7 +136,6 @@ class Page(BasePage):
         stage.p("Click a panel to give it the keys · Shift: hold · Z/X: octave", class_="keys-hint")
         # The palettes are inside the stage: a click in a palette also starts audio.
         self.scope_palettes(stage)
-        self.recorder_palette(stage)
 
     # -- endpoints ----------------------------------------------------------------------------------
 
@@ -322,11 +323,14 @@ class Page(BasePage):
 
     # -- recorder -----------------------------------------------------------------------------------
 
-    def recorder_palette(self, root):
+    def recorder_panel(self, root):
         """The multitrack recorder: a toolbar, then one lane for each track on a common time line.
-        Every track loops on `recorder.bars`. The lanes are drawn again when `ui.recorderSignature` changes."""
-        frame = self.palette_frame(root, "Recorder", "palettes.recorder", ("40px", "120px", "900px", "340px"))
-        bar = self.icon_bar(frame.top.div(class_="palette-toolbar"), "Recorder commands")
+        The tape icon of the Transport block shows and hides it. Every track loops on `recorder.bars`.
+        The lanes are drawn again when `ui.recorderSignature` or the instruments change."""
+        panel = root.section(class_="recorder", hidden="^palettes.recorder:=!{}", aria_label="Recorder")
+        head = panel.div(class_="recorder-head")
+        head.h2("Recorder")
+        bar = self.icon_bar(head, "Recorder commands")
         bar.menuline(caption="Record", icon=icon(RECORD_ICON), checked="^recorder.recording",
                      action="this.SET('recorder.recording', !this.GET('recorder.recording'))")
         bar.menuline(caption="Play", icon=icon(PLAY_ICON), checked="^transport.playing",
@@ -351,8 +355,8 @@ class Page(BasePage):
         root.dataRpc("clear_track", track="^ui.clearTrack", _if="track", _onResult="this.SET('ui.clearTrack', null)")
         root.dataRpc("remove_track", track="^ui.removeTrack", _if="track",
                      _onResult="this.SET('ui.removeTrack', null)")
-        frame.center.contentPane(class_="palette-body").div(class_="recorder-lanes").remote(
-            "recorder_lanes", signature="^ui.recorderSignature", _cachedRemote=True)
+        panel.div(class_="recorder-lanes").remote("recorder_lanes", signature="^ui.recorderSignature",
+                                                  ids="^room_ids", _cachedRemote=True)
 
     @source
     def add_track_menu(self, root, ids=None, **kwargs):
@@ -380,12 +384,22 @@ class Page(BasePage):
         for node in tracks:
             self.track_row(root.div(class_="track"), node.label, node.value, beats, meter)
 
+    def track_instrument_menu(self, head, track_id, current):
+        """The instrument of a track as a menu: a click on its name lists the instruments of the page."""
+        instruments = self.store.data.get_item("instruments")
+        node = instruments.get_node(current)
+        caption = node.value.get_item("name") if node is not None else "Choose instrument"
+        menu = head.menu(presentation="bar", aria_label="Track instrument", class_="track-instrument").menuline(
+            caption=caption).menu()
+        for node in instruments.get_nodes():
+            menu.menuline(caption=node.value.get_item("name"), checked=node.label == current,
+                          action=f"this.SET('recorder.tracks.{track_id}.instrument', '{node.label}')")
+
     def track_row(self, row, track_id, track, beats, meter):
         """The header of a track (name, instrument, arm, mute, clear, remove) and its lane of notes."""
         head = row.div(class_="track-head", datapath=f"recorder.tracks.{track_id}")
         head.div(track.get_item("name"), class_="track-name")
-        instrument = self.store.data.get_item(f"instruments.{track.get_item('instrument')}")
-        head.div(instrument.get_item("name") if isinstance(instrument, Bag) else "–", class_="track-instrument")
+        self.track_instrument_menu(head, track_id, track.get_item("instrument"))
         commands = self.icon_bar(head, "Track commands", size=16)
         commands.menuline(caption="Arm for recording", icon=icon(ARM_ICON),
                           checked=f"^recorder.armed:={{}} === '{track_id}'",

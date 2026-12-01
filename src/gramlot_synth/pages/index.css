@@ -153,3 +153,13 @@ gramlot-tree::part(chosen-sound) { color: var(--synth-warm); font-weight: 600; }
 .lane-playhead { display: none; position: absolute; inset-block: 0; inline-size: 2px; background: #fff8; pointer-events: none; }
 .lanes-empty { color: var(--synth-muted); font-size: .8rem; margin: .5rem 0; }
 .toolbar-label { color: var(--synth-muted); font-size: .75rem; }
+
+/* The recorder panel: between the bar and the instruments, as wide as an instrument panel. */
+.recorder { max-inline-size: 72rem; margin: 0 auto 1rem; padding: .6rem .8rem .8rem; border-radius: 16px;
+    background: linear-gradient(180deg, #2b2b2e, var(--synth-body)); border: 1px solid #3c3c40; display: grid; gap: .5rem; }
+.recorder[hidden] { display: none; }
+.recorder-head { display: flex; align-items: center; gap: .75rem; }
+.recorder-head h2 { margin: 0; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: var(--synth-muted); }
+.recorder-head .icon-bar { flex: 1 1 auto; }
+.track-instrument { grid-column: 1; min-inline-size: 0; color: var(--synth-accent); font-size: .75rem;
+    --gramlot-menu-bar-padding: 0; }

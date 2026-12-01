@@ -33,9 +33,10 @@ Open <http://127.0.0.1:8790/synth/pages/>. The default port is 8790. Other optio
 - Each instrument has its own volume and balance in its Output module.
 - The plus icon in the Master block adds an instrument. The bin icon on a panel removes it.
 - The Transport block plays and stops the recorder tracks, in a loop. Its knobs set the tempo (BPM)
-  and the beats of a bar; it shows the current bar and beat. Its tape icon opens the Recorder.
-- The Recorder is a multitrack palette. Every track plays one instrument; many tracks can play the
-  same instrument. All tracks loop on the same number of bars. The + icon adds a track.
+  and the beats of a bar; it shows the current bar and beat. Its tape icon shows and hides the Recorder.
+- The Recorder opens between the bar and the instruments. Every track plays one instrument; many
+  tracks can play the same instrument, and a click on the instrument of a track changes it.
+  All tracks loop on the same number of bars. The + icon adds a track.
 - To record: arm a track (circle icon), press Record. One bar of metronome counts in, then the loop
   starts. The notes you play on the instrument of the armed track go into the track; every turn of
   the loop adds the new notes to the old ones. Quantize rounds the start of each note.
