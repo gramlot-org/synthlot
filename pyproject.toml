@@ -14,7 +14,7 @@ authors = [{name = "Genropy Team", email = "info@softwell.it"}]
 dependencies = [
     "gramlot-py-server[kajennspa]>=0.3.32",
     "kajenn>=0.10.1",
-    "gramlot>=0.4.0",
+    "gramlot>=0.5.0",
     "genro-bag>=0.29.0",
     "genro-storage[s3]>=0.8.5",
     "cryptography>=43",
